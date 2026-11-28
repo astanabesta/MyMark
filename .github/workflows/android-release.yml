@@ -73,9 +73,9 @@ jobs:
         run: |
           mkdir -p /tmp/ci-logs-pub
           cp release-build.log /tmp/ci-logs-pub/ 2>/dev/null || true
-          find app/build/reports app/build/outputs -type f \\
-            \\( -name "*.txt" -o -name "*.xml" \\) \\
-            -exec cp --parents {} /tmp/ci-logs-pub/ \\; 2>/dev/null || true
+          find app/build/reports app/build/outputs -type f \
+            \( -name "*.txt" -o -name "*.xml" \) \
+            -exec cp --parents {} /tmp/ci-logs-pub/ \; 2>/dev/null || true
           cd /tmp/ci-logs-pub
           git init -b ci-logs
           git config user.name "github-actions[bot]"
