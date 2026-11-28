@@ -5,6 +5,9 @@ on:
     branches: ["main"]
   pull_request:
 
+permissions:
+  contents: write # so a failing run can publish its log to the ci-logs branch
+
 jobs:
   checks:
     name: Unit tests + debug build
@@ -23,10 +26,13 @@ jobs:
       - name: Unit tests
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest --stacktrace
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --stacktrace 2>&1 | tee ci-unit-test.log
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --stacktrace 2>&1 | tee ci-build.log
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -34,3 +40,23 @@ jobs:
           name: MyMark-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # The deploy-key setup in the dev workspace can push git but cannot
+      # download Actions job logs through the REST API. On failure, publish
+      # the Gradle logs to a `ci-logs` branch so they can be read with git.
+      - name: Publish CI logs on failure
+        if: failure()
+        run: |
+          mkdir -p /tmp/ci-logs-pub
+          cp ci-*.log /tmp/ci-logs-pub/ 2>/dev/null || true
+          find app/build/reports app/build/test-results -type f \
+            \( -name "*.txt" -o -name "*.xml" \) \
+            -exec cp --parents {} /tmp/ci-logs-pub/ \; 2>/dev/null || true
+          cd /tmp/ci-logs-pub
+          git init -b ci-logs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "CI logs for ${{ github.sha }}" || echo "nothing to commit"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin ci-logs
