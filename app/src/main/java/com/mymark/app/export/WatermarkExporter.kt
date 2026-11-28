@@ -125,6 +125,15 @@ object WatermarkExporter {
                         drawCentered(canvas, state, panel, canvasW, meta.specsLine(), compact = true)
 
                     TemplateFamily.MAGAZINE -> Unit
+
+                    TemplateFamily.TOP_HEADER ->
+                        drawCentered(canvas, state, panel, canvasW, meta.specsLine())
+
+                    TemplateFamily.BLURRED_CANVAS ->
+                        drawCentered(canvas, state, panel, canvasW, meta.specsLine(), onPhoto = true)
+
+                    TemplateFamily.QUOTE_POSTER ->
+                        drawCentered(canvas, state, panel, canvasW, meta.specsLine(), onPhoto = true)
                 }
             }
 
