@@ -59,7 +59,7 @@ fun SettingsScreen(editorState: EditorState) {
             Icons.Filled.PrivacyTip, "Signature",
             "© ${editorState.signature.ifBlank { "not set" }} — edit it in Editor → Text"
         )
-        SettingRow(Icons.Filled.Info, "About", "MyMark 1.0.0 · Fluid-motion watermark studio")
+        SettingRow(Icons.Filled.Info, "About", "MyMark 1.1.0 · Fluid-motion watermark studio")
     }
 }
 
