@@ -183,8 +183,8 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
                 modifier = Modifier.offset(x = w * 0.035f, y = h * 0.155f).fillMaxWidth(),
                 style = TextStyle(
                     fontFamily = fontFamily, fontWeight = FontWeight.Black, fontSize = (w.value * 0.145f).sp,
-                    color = if (titleBrush == null) accent else Color.Unspecified,
-                    brush = titleBrush, letterSpacing = (w.value * 0.002f).sp
+                    color = if (titleBrush == null) accent else Color(0xFFC65D9E),
+                    letterSpacing = (w.value * 0.002f).sp
                 ),
                 maxLines = 1
             )

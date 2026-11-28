@@ -209,9 +209,9 @@ object WatermarkExporter {
 
     private fun filterColorMatrix(filter: FilterChoice): ColorMatrix? = when (filter) {
         FilterChoice.NONE -> null
-        FilterChoice.BW -> ColorMatrix().apply { setToSaturation(0f) }
-        FilterChoice.VIVID -> ColorMatrix().apply { setToSaturation(1.45f) }
-        FilterChoice.FADE -> ColorMatrix().apply { setToSaturation(0.65f) }
+        FilterChoice.BW -> ColorMatrix().apply { setSaturation(0f) }
+        FilterChoice.VIVID -> ColorMatrix().apply { setSaturation(1.45f) }
+        FilterChoice.FADE -> ColorMatrix().apply { setSaturation(0.65f) }
         FilterChoice.WARM -> ColorMatrix(
             floatArrayOf(1.12f, 0f, 0f, 0f, 8f, 0f, 1.02f, 0f, 0f, 0f, 0f, 0f, 0.88f, 0f, -6f, 0f, 0f, 0f, 1f, 0f)
         )
