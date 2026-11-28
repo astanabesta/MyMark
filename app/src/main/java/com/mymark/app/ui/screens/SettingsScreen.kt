@@ -215,8 +215,8 @@ fun SettingsScreen(viewModel: EditorViewModel) {
                             Text(
                                 when (columns) {
                                     1 -> "Large previews"
-                                    2 -> "Two columns"
-                                    else -> "Three columns"
+                                    2 -> "Mosaic gallery"
+                                    else -> "Compact — three across"
                                 },
                                 color = scheme.onSurface
                             )
