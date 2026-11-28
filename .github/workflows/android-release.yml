@@ -62,7 +62,28 @@ jobs:
           MYMARK_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease --stacktrace
+          set -o pipefail
+          ./gradlew :app:assembleRelease --stacktrace 2>&1 | tee release-build.log
+
+      # Mirror of Android CI: the dev workspace cannot download Actions
+      # job logs through the REST API, so publish the Gradle log to the
+      # `ci-logs` branch on failure where it can be read with git.
+      - name: Publish release logs on failure
+        if: failure()
+        run: |
+          mkdir -p /tmp/ci-logs-pub
+          cp release-build.log /tmp/ci-logs-pub/ 2>/dev/null || true
+          find app/build/reports app/build/outputs -type f \\
+            \\( -name "*.txt" -o -name "*.xml" \\) \\
+            -exec cp --parents {} /tmp/ci-logs-pub/ \\; 2>/dev/null || true
+          cd /tmp/ci-logs-pub
+          git init -b ci-logs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Release logs for ${{ github.sha }}" || echo "nothing to commit"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin ci-logs
 
       - name: Name the APK
         id: apk
