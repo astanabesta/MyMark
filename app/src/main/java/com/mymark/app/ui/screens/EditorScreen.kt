@@ -111,6 +111,7 @@ fun EditorScreen(
     onPickPhoto: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val tab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val readingExif by viewModel.isReadingExif.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -147,7 +148,7 @@ fun EditorScreen(
                     .fluidClickable(enabled = !exporting && state.photoUri != null) {
                         exporting = true
                         scope.launch {
-                            val uri = WatermarkExporter.export(context, state)
+                            val uri = WatermarkExporter.export(context, state, appSettings)
                             exporting = false
                             if (uri != null) {
                                 exported = true
@@ -185,7 +186,7 @@ fun EditorScreen(
 
         // ---- Detection banner (fluidly appears / changes) ----
         AnimatedVisibility(
-            visible = state.photoUri != null,
+            visible = state.photoUri != null && appSettings.showDetectionBanner,
             enter = fadeIn(MyMarkMotion.fadeInTween()) + slideInVertically(MyMarkMotion.fluid()) { -it / 2 },
             exit = fadeOut(MyMarkMotion.fadeOutTween()) + slideOutVertically(MyMarkMotion.fluid()) { -it / 2 }
         ) {

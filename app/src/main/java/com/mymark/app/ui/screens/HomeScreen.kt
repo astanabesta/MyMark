@@ -57,6 +57,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     editorState: EditorState,
+    gridColumns: Int = 2,
     onPickPhoto: () -> Unit,
     onTemplateChosen: (String) -> Unit,
     onOpenEditor: () -> Unit,
@@ -112,7 +113,7 @@ fun HomeScreen(
         Spacer(Modifier.height(16.dp))
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(gridColumns.coerceIn(1, 3)),
             modifier = Modifier.fillMaxSize(),
             // Bottom space so the floating liquid-glass bar never covers cards
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),

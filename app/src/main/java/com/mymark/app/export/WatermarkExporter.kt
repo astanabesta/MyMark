@@ -24,6 +24,7 @@ import com.mymark.app.data.brand.logoDrawableRes
 import com.mymark.app.data.template.TemplateFamily
 import com.mymark.app.data.template.adaptiveGeometry
 import com.mymark.app.data.template.WatermarkTemplate
+import com.mymark.app.editor.AppSettings
 import com.mymark.app.editor.EditorState
 import com.mymark.app.editor.FilterChoice
 import com.mymark.app.editor.FontChoice
@@ -66,8 +67,12 @@ object WatermarkExporter {
         }
     }
 
-    suspend fun export(context: Context, state: EditorState, outputMaxPx: Int = 4000): Uri? =
-        withContext(Dispatchers.IO) {
+    suspend fun export(
+        context: Context,
+        state: EditorState,
+        settings: AppSettings = AppSettings(),
+    ): Uri? = withContext(Dispatchers.IO) {
+            val outputMaxPx = settings.exportMaxPx
             val photoUri = state.photoUri ?: return@withContext null
             val source = decodeOriented(context, photoUri) ?: return@withContext null
             val meta = state.effectiveMeta()
@@ -175,14 +180,20 @@ object WatermarkExporter {
                 }
             }
 
-            saveJpeg(context, out)
+            saveJpeg(context, out, photoUri, settings)
         }
 
     // ------------------------------------------------------------------ save
 
-    private fun saveJpeg(context: Context, bitmap: Bitmap): Uri? {
+    private fun saveJpeg(
+        context: Context,
+        bitmap: Bitmap,
+        sourceUri: Uri,
+        settings: AppSettings,
+    ): Uri? {
         val name = "MyMark_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val quality = settings.jpegQuality.coerceIn(1, 100)
+        val savedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -191,15 +202,63 @@ object WatermarkExporter {
             val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             uri?.also {
                 context.contentResolver.openOutputStream(it)?.use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
                 }
             }
         } else {
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "MyMark")
             dir.mkdirs()
             val file = File(dir, name)
-            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }
             Uri.fromFile(file)
+        }
+        if (savedUri != null && settings.keepExifOnExport) {
+            copyPhotoExif(context, sourceUri, savedUri)
+        }
+        return savedUri
+    }
+
+    /** Copies the source photo's capture EXIF into the exported JPEG. */
+    private fun copyPhotoExif(context: Context, sourceUri: Uri, outputUri: Uri) {
+        try {
+            val tags = listOf(
+                ExifInterface.TAG_MAKE,
+                ExifInterface.TAG_MODEL,
+                ExifInterface.TAG_DATETIME,
+                ExifInterface.TAG_DATETIME_ORIGINAL,
+                ExifInterface.TAG_DATETIME_DIGITIZED,
+                ExifInterface.TAG_F_NUMBER,
+                ExifInterface.TAG_EXPOSURE_TIME,
+                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                ExifInterface.TAG_FOCAL_LENGTH,
+                ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+                ExifInterface.TAG_GPS_LATITUDE,
+                ExifInterface.TAG_GPS_LATITUDE_REF,
+                ExifInterface.TAG_GPS_LONGITUDE,
+                ExifInterface.TAG_GPS_LONGITUDE_REF,
+                ExifInterface.TAG_GPS_ALTITUDE,
+                ExifInterface.TAG_IMAGE_DESCRIPTION,
+            )
+            val values = mutableMapOf<String, String>()
+            context.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                val sourceExif = ExifInterface(stream)
+                tags.forEach { tag -> sourceExif.getAttribute(tag)?.let { values[tag] = it } }
+            }
+            if (outputUri.scheme == "file") {
+                val outputExif = ExifInterface(File(outputUri.path ?: return))
+                values.forEach { (tag, value) -> outputExif.setAttribute(tag, value) }
+                outputExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MyMark")
+                outputExif.saveAttributes()
+            } else {
+                context.contentResolver.openFileDescriptor(outputUri, "rw")?.use { descriptor ->
+                    val outputExif = ExifInterface(descriptor.fileDescriptor)
+                    values.forEach { (tag, value) -> outputExif.setAttribute(tag, value) }
+                    outputExif.setAttribute(ExifInterface.TAG_SOFTWARE, "MyMark")
+                    outputExif.saveAttributes()
+                }
+            }
+        } catch (e: Exception) {
+            // Export still succeeds if a provider refuses EXIF rewriting.
         }
     }
 

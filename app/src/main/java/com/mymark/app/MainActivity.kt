@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mymark.app.editor.EditorViewModel
 import com.mymark.app.ui.MyMarkApp
 import com.mymark.app.ui.theme.MyMarkTheme
@@ -20,7 +22,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleIncomingImage(intent)
         setContent {
-            MyMarkTheme {
+            val appSettings by editorViewModel.settings.collectAsStateWithLifecycle()
+            MyMarkTheme(darkTheme = appSettings.darkMode) {
                 MyMarkApp(editorViewModel = editorViewModel)
             }
         }

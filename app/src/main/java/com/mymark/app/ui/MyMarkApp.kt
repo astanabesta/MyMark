@@ -31,8 +31,13 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mymark.app.editor.EditorViewModel
+import com.mymark.app.update.UpdateState
 import com.mymark.app.ui.screens.CreateScreen
 import com.mymark.app.ui.screens.EditorScreen
 import com.mymark.app.ui.screens.HomeScreen
@@ -86,6 +92,13 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
     val context = LocalContext.current
     var screen by remember { mutableStateOf(AppScreen.HOME) }
     val editorState by editorViewModel.state.collectAsStateWithLifecycle()
+    val appSettings by editorViewModel.settings.collectAsStateWithLifecycle()
+    val updateState by editorViewModel.updateState.collectAsStateWithLifecycle()
+
+    // In-app updater: quietly check GitHub Releases when the app opens.
+    LaunchedEffect(appSettings.autoCheckUpdates) {
+        if (appSettings.autoCheckUpdates) editorViewModel.checkForUpdates()
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -123,6 +136,7 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
             when (target) {
                 AppScreen.HOME -> HomeScreen(
                     editorState = editorState,
+                    gridColumns = appSettings.homeGridColumns,
                     onPickPhoto = pickPhoto,
                     onTemplateChosen = { templateId ->
                         editorViewModel.chooseTemplate(templateId)
@@ -141,7 +155,7 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
                     onPickPhoto = pickPhoto
                 )
 
-                AppScreen.SETTINGS -> SettingsScreen(editorState = editorState)
+                AppScreen.SETTINGS -> SettingsScreen(viewModel = editorViewModel)
             }
         }
 
@@ -156,6 +170,67 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+
+        UpdateDialogs(viewModel = editorViewModel, state = updateState)
+    }
+}
+
+@Composable
+private fun UpdateDialogs(viewModel: EditorViewModel, state: UpdateState) {
+    when (state) {
+        is UpdateState.Available -> AlertDialog(
+            onDismissRequest = viewModel::dismissUpdate,
+            title = { Text("Update available — v${state.info.version}") },
+            text = {
+                Text(
+                    state.info.notes.ifBlank { "A newer MyMark version is ready to install." }
+                        .take(500)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.downloadUpdate(state.info) }) { Text("Download update") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissUpdate) { Text("Later") }
+            }
+        )
+
+        is UpdateState.Downloading -> AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Downloading v${state.info.version}") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text("${(state.progress * 100).toInt()}% downloaded")
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
+                    LinearProgressIndicator(
+                        progress = { state.progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = { }
+        )
+
+        is UpdateState.ReadyToInstall -> AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdate() },
+            title = { Text("Update downloaded") },
+            text = { Text("v${state.info.version} is ready. Android will ask you to confirm the install.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.installDownloadedUpdate(state.info, state.filePath) }) {
+                    Text("Install")
+                }
+            },
+            dismissButton = { TextButton(onClick = viewModel::dismissUpdate) { Text("Later") } }
+        )
+
+        is UpdateState.Error -> AlertDialog(
+            onDismissRequest = viewModel::dismissUpdate,
+            title = { Text("Updater") },
+            text = { Text(state.message) },
+            confirmButton = { TextButton(onClick = viewModel::dismissUpdate) { Text("OK") } }
+        )
+
+        else -> Unit
     }
 }
 
