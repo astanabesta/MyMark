@@ -465,7 +465,7 @@ private fun SettingsButtonRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .fluidClickable(onClick)
+            .fluidClickable(onClick = onClick)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
