@@ -39,9 +39,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
+import com.mymark.app.R
 import com.mymark.app.data.template.FractionRect
 import com.mymark.app.data.template.TemplateLayout
+import com.mymark.app.data.template.adaptiveGeometry
 import com.mymark.app.editor.EditorState
 import com.mymark.app.editor.FilterChoice
 import com.mymark.app.editor.FontChoice
@@ -78,11 +83,57 @@ fun PlaceholderPhoto(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Bundled sample photo (and its aspect) shown in template previews when the
+ * user has not picked a photo yet — this is what makes every template card
+ * on Home instantly recognisable. Picks a subject that suits the layout's
+ * orientation.
+ */
+fun previewSampleFor(layout: TemplateLayout): Pair<Int, Float> = when (layout) {
+    TemplateLayout.IPHONE_FROSTED, TemplateLayout.SONY_LETTERBOX, TemplateLayout.FILM_STRIP,
+    TemplateLayout.FUJI_BLACK_FOOTER, TemplateLayout.FUJI_SIDE_INFO, TemplateLayout.LOCATION_TICKET,
+    TemplateLayout.CANON_PILLS, TemplateLayout.LEICA_DOT_SPLIT, TemplateLayout.HASSELBLAD_TOP,
+    TemplateLayout.LEICA_TOP_HEADER, TemplateLayout.DJI_TOP ->
+        R.drawable.preview_landscape to 1.5f
+
+    TemplateLayout.POLAROID_CALENDAR, TemplateLayout.MINI_INSET,
+    TemplateLayout.BLUR_CENTER, TemplateLayout.CANON_CENTERED_LOCATION ->
+        R.drawable.preview_still to 1f
+
+    else -> R.drawable.preview_portrait to 0.75f
+}
+
 @Composable
-private fun PhotoContent(state: EditorState, modifier: Modifier = Modifier) {
+private fun PhotoContent(
+    state: EditorState,
+    modifier: Modifier = Modifier,
+    framed: Boolean = true,
+    previewRes: Int = R.drawable.preview_portrait,
+) {
+    // Manual framing: the alignment picks which part of the photo the frame
+    // looks at, the graphics-layer scale is the pinch zoom. With zoom = 1
+    // and a photo area of the photo's own aspect this crops nothing.
+    val alignment = if (framed) {
+        androidx.compose.ui.BiasAlignment(state.cropOffsetX, state.cropOffsetY)
+    } else Alignment.Center
+    val zoom = if (framed) state.cropZoom else 1f
+    val framedModifier = modifier.graphicsLayer {
+        scaleX = zoom
+        scaleY = zoom
+    }
     if (state.photoUri != null) {
-        AsyncImage(model = state.photoUri, contentDescription = "Selected photo", modifier = modifier, contentScale = ContentScale.Crop, colorFilter = state.filter.toColorFilter())
-    } else PlaceholderPhoto(modifier)
+        AsyncImage(
+            model = state.photoUri, contentDescription = "Selected photo",
+            modifier = framedModifier, contentScale = ContentScale.Crop,
+            alignment = alignment, colorFilter = state.filter.toColorFilter()
+        )
+    } else {
+        Image(
+            painter = painterResource(previewRes), contentDescription = "Template preview photo",
+            modifier = framedModifier, contentScale = ContentScale.Crop,
+            alignment = alignment, colorFilter = state.filter.toColorFilter()
+        )
+    }
 }
 
 /**
@@ -101,37 +152,61 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
     val signatureLine = state.signature.takeIf { it.isNotBlank() }?.let { "© $it" } ?: ""
     val layout = template.layout
 
+    // The template adapts to the photo: in "Original" the photo area takes
+    // the photo's own aspect (nothing cropped) and the canvas grows around
+    // it; a chosen Social-fit ratio fixes the photo frame instead, and the
+    // photo can be dragged/zoomed inside it (EditorState.crop*).
+    val (previewRes, previewAspect) = previewSampleFor(layout)
+    val naturalAspect = if (state.photoUri != null) meta.aspectRatio else previewAspect
+    val geometry = template.adaptiveGeometry(state.targetPhotoAspect(naturalAspect))
+    val photoRect = geometry.photoRect
+    val panelRect = geometry.panelRect
+
     BoxWithConstraints(modifier.background(Color(template.bgArgb))) {
-        val w = maxWidth
-        val h = maxHeight
-        fun rectBox(rect: FractionRect): Modifier = Modifier.offset(x = w * rect.left, y = h * rect.top).size(width = w * rect.width, height = h * rect.height)
+        // Fit the adaptive canvas inside whatever box the caller gave us,
+        // centered — callers that size by geometry.canvasAspect fill exactly.
+        val containerAspect = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 1f
+        val canvasAspect = geometry.canvasAspect
+        val fittedW: Dp
+        val fittedH: Dp
+        if (containerAspect > canvasAspect) {
+            fittedH = maxHeight; fittedW = maxHeight * canvasAspect
+        } else {
+            fittedW = maxWidth; fittedH = maxWidth / canvasAspect
+        }
+        val ox = (maxWidth - fittedW) / 2f
+        val oy = (maxHeight - fittedH) / 2f
+        val w = fittedW
+        val h = fittedH
+        val canvasBox = Modifier.offset(x = ox, y = oy).size(width = w, height = h)
+        fun rectBox(rect: FractionRect): Modifier = Modifier.offset(x = ox + w * rect.left, y = oy + h * rect.top).size(width = w * rect.width, height = h * rect.height)
 
         // Blurred-photo canvases (iPhone frosted card, Leica blur center)
         if (layout == TemplateLayout.IPHONE_FROSTED || layout == TemplateLayout.BLUR_CENTER) {
-            PhotoContent(state, Modifier.fillMaxSize().blur(24.dp))
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.08f)))
+            PhotoContent(state, canvasBox.blur(24.dp), framed = false, previewRes = previewRes)
+            Box(canvasBox.background(Color.Black.copy(alpha = 0.08f)))
         }
         // Mini inset polaroid backing behind photo
-        if (layout == TemplateLayout.MINI_INSET && template.panelRect != null) {
-            Box(rectBox(template.panelRect!!).background(Color(template.panelArgb)))
+        if (layout == TemplateLayout.MINI_INSET && panelRect != null) {
+            Box(rectBox(panelRect).background(Color(template.panelArgb)))
         }
         // Nikon shadow behind photo
         if (layout == TemplateLayout.NIKON_SHADOW) {
-            Box(rectBox(template.photoRect).offset(y = w * 0.018f).background(Color.Black.copy(alpha = 0.22f)))
+            Box(rectBox(photoRect).offset(y = w * 0.018f).background(Color.Black.copy(alpha = 0.22f)))
         }
         // Hasselblad brand on top
         if (layout == TemplateLayout.HASSELBLAD_TOP) {
-            Box(Modifier.offset(y = h * 0.018f).fillMaxWidth().height(h * 0.09f), contentAlignment = Alignment.Center) {
+            Box(Modifier.offset(x = ox, y = oy + h * 0.018f).size(width = w, height = h * 0.09f), contentAlignment = Alignment.Center) {
                 BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.038f)
             }
         }
-        if (template.family.name == "MAGAZINE") {
-            MagazineHeader(state, fg, muted, fontFamily, w, modifier = rectBox(template.panelRect!!))
+        if (template.family.name == "MAGAZINE" && panelRect != null) {
+            MagazineHeader(state, fg, muted, fontFamily, w, modifier = rectBox(panelRect))
         }
 
         // Photo
-        Box(rectBox(template.photoRect).clip(RoundedCornerShape(w * template.photoCorner))) {
-            PhotoContent(state, Modifier.fillMaxSize())
+        Box(rectBox(photoRect).clip(RoundedCornerShape(w * template.photoCorner))) {
+            PhotoContent(state, Modifier.fillMaxSize(), previewRes = previewRes)
             // On-photo overlays
             when (layout) {
                 TemplateLayout.VINTAGE_CREAM -> Box(Modifier.fillMaxSize().padding(w * 0.03f), contentAlignment = Alignment.BottomEnd) {
@@ -171,8 +246,8 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
         }
 
         if (layout == TemplateLayout.FILM_STRIP) {
-            SprocketRow(fg, Modifier.offset(y = h * 0.015f).fillMaxWidth().height(h * 0.05f))
-            SprocketRow(fg, Modifier.offset(y = h * 0.945f).fillMaxWidth().height(h * 0.05f))
+            SprocketRow(fg, Modifier.offset(x = ox, y = oy + h * 0.015f).size(width = w, height = h * 0.05f))
+            SprocketRow(fg, Modifier.offset(x = ox, y = oy + h * 0.945f).size(width = w, height = h * 0.05f))
         }
         if (template.family.name == "MAGAZINE") {
             val titleBrush = if (layout == TemplateLayout.MAGAZINE_GOLDEN)
@@ -180,7 +255,7 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
             else null
             Text(
                 text = state.magazineTitle.uppercase(),
-                modifier = Modifier.offset(x = w * 0.035f, y = h * 0.155f).fillMaxWidth(),
+                modifier = Modifier.offset(x = ox + w * 0.035f, y = oy + (h * photoRect.top - w * 0.075f).coerceAtLeast(0.dp)).fillMaxWidth(),
                 style = TextStyle(
                     fontFamily = fontFamily, fontWeight = FontWeight.Black, fontSize = (w.value * 0.145f).sp,
                     color = if (titleBrush == null) accent else Color(0xFFC65D9E),
@@ -191,10 +266,10 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
         }
 
         // Panel / footer / rail
-        val panel = template.panelRect
+        val panel = panelRect
         if (panel != null && template.family.name != "MAGAZINE") {
             val effectivePanel = if (layout == TemplateLayout.MINI_INSET)
-                FractionRect(panel.left, template.photoRect.bottom, panel.right, panel.bottom) else panel
+                FractionRect(panel.left, photoRect.bottom, panel.right, panel.bottom) else panel
             val panelBg = when (layout) {
                 TemplateLayout.OPPO_SIDE -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF6B7455), Color(0xFF8A7A3A))))
                 TemplateLayout.CANON_GRADIENT_SIDE -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF9A8A4A), Color(0xFF6B5A24))))

@@ -12,12 +12,44 @@ object ExifReader {
 
     fun read(context: Context, uri: Uri): PhotoMeta {
         return try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            val meta = context.contentResolver.openInputStream(uri)?.use { stream ->
                 parse(ExifInterface(stream))
-            } ?: PhotoMeta(detectionReason = "Could not open photo")
+            } ?: return PhotoMeta(detectionReason = "Could not open photo")
+            if (meta.imageWidth > 0 && meta.imageHeight > 0) return meta
+            // Many photos carry no EXIF pixel dimensions — decode the real
+            // bounds so the template can adapt to the photo's true ratio
+            // instead of falling back to a guessed 4:3 (which cropped it).
+            val bounds = decodeBounds(context, uri) ?: return meta
+            val rotated = metaOrientationSwapsAxes(context, uri)
+            meta.copy(
+                imageWidth = if (rotated) bounds.second else bounds.first,
+                imageHeight = if (rotated) bounds.first else bounds.second
+            )
         } catch (e: Exception) {
             PhotoMeta(detectionReason = "No readable EXIF (${e.javaClass.simpleName})")
         }
+    }
+
+    private fun decodeBounds(context: Context, uri: Uri): Pair<Int, Int>? = try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeStream(stream, null, opts)
+            if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth to opts.outHeight else null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun metaOrientationSwapsAxes(context: Context, uri: Uri): Boolean = try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val o = ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+            )
+            o == ExifInterface.ORIENTATION_ROTATE_90 || o == ExifInterface.ORIENTATION_ROTATE_270 ||
+                o == ExifInterface.ORIENTATION_TRANSPOSE || o == ExifInterface.ORIENTATION_TRANSVERSE
+        } ?: false
+    } catch (e: Exception) {
+        false
     }
 
     fun read(file: File): PhotoMeta = try {

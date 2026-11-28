@@ -36,7 +36,7 @@ import com.mymark.app.ui.theme.fluidClickable
  */
 @Composable
 fun CreateScreen(onNewFrame: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color.Black).padding(20.dp)) {
+    Column(Modifier.fillMaxSize().background(Color.Black).padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 120.dp)) {
         Text("Create", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 32.sp)
         Spacer(Modifier.height(20.dp))
 

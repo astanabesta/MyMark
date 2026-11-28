@@ -20,7 +20,9 @@ import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.mymark.app.data.brand.LogoOption
 import com.mymark.app.data.brand.WordmarkFont
+import com.mymark.app.data.brand.logoDrawableRes
 import com.mymark.app.data.template.TemplateFamily
+import com.mymark.app.data.template.adaptiveGeometry
 import com.mymark.app.data.template.WatermarkTemplate
 import com.mymark.app.editor.EditorState
 import com.mymark.app.editor.FilterChoice
@@ -43,15 +45,40 @@ import kotlin.math.roundToInt
  */
 object WatermarkExporter {
 
+    /** Set at the start of every export; used to decode the real logo files. */
+    @Volatile
+    private var logoContext: Context? = null
+    private val logoBitmapCache = mutableMapOf<Int, Bitmap>()
+
+    private fun realLogoBitmap(state: EditorState): Bitmap? {
+        // A user-imported custom logo wins, exactly as in the preview.
+        val ctx = logoContext ?: return null
+        state.customLogoUri?.let { uri ->
+            try {
+                ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { return it }
+                }
+            } catch (e: Exception) { /* fall through to the brand logo */ }
+        }
+        val res = logoDrawableRes(state.logo) ?: return null
+        return logoBitmapCache.getOrPut(res) {
+            BitmapFactory.decodeResource(ctx.resources, res) ?: return null
+        }
+    }
+
     suspend fun export(context: Context, state: EditorState, outputMaxPx: Int = 4000): Uri? =
         withContext(Dispatchers.IO) {
             val photoUri = state.photoUri ?: return@withContext null
             val source = decodeOriented(context, photoUri) ?: return@withContext null
             val meta = state.effectiveMeta()
             val template = state.template
-            val canvasAspect = state.canvasAspect(
-                if (meta.imageWidth > 0) meta.aspectRatio else source.width.toFloat() / source.height
-            )
+            logoContext = context.applicationContext
+            // Same adaptive rule as the preview: "Original" keeps the photo's
+            // own aspect (no crop, template grows around it); a Social-fit
+            // ratio fixes the photo frame and cropOffset/cropZoom frame it.
+            val naturalAspect = source.width.toFloat() / source.height
+            val geometry = template.adaptiveGeometry(state.targetPhotoAspect(naturalAspect))
+            val canvasAspect = geometry.canvasAspect
 
             val canvasW: Int
             val canvasH: Int
@@ -67,20 +94,31 @@ object WatermarkExporter {
             val canvas = Canvas(out)
             canvas.drawColor(template.bgArgb.toInt())
 
+            // Blurred-photo canvases: the whole canvas is the photo, blurred.
+            if (template.family == TemplateFamily.BLURRED_CANVAS) {
+                drawBlurredBackground(canvas, source, canvasW, canvasH, state.filter)
+            }
+
             // --- Photo ---
-            val pr = template.photoRect
+            val pr = geometry.photoRect
             val photoRect = RectF(
                 pr.left * canvasW, pr.top * canvasH,
                 pr.right * canvasW, pr.bottom * canvasH
             )
-            drawPhotoCropped(canvas, source, photoRect, template.photoCorner * canvasW, state.filter)
+            drawPhotoCropped(
+                canvas, source, photoRect, template.photoCorner * canvasW, state.filter,
+                state.cropOffsetX, state.cropOffsetY, state.cropZoom
+            )
 
             // --- Magazine header + title ---
             if (template.family == TemplateFamily.MAGAZINE) {
                 drawMagazineHeader(canvas, state, canvasW, canvasH)
                 val paint = textPaint(state.font, canvasW * 0.145f, template.fgArgb, bold = true)
                 paint.textAlign = Paint.Align.LEFT
-                canvas.drawText(state.magazineTitle.uppercase(), canvasW * 0.035f, canvasH * 0.225f, paint)
+                canvas.drawText(
+                    state.magazineTitle.uppercase(), canvasW * 0.035f,
+                    geometry.photoRect.top * canvasH + canvasW * 0.045f, paint
+                )
             }
 
             if (template.family == TemplateFamily.FILM_STRIP) {
@@ -89,11 +127,11 @@ object WatermarkExporter {
             }
 
             // --- Panel ---
-            template.panelRect?.let { fr ->
+            geometry.panelRect?.let { fr ->
                 val fullPanel = RectF(fr.left * canvasW, fr.top * canvasH, fr.right * canvasW, fr.bottom * canvasH)
                 // Mini Inset content lives only in the strip below the photo
                 val panel = if (template.family == TemplateFamily.MINI_INSET) {
-                    RectF(fullPanel.left, template.photoRect.bottom * canvasH, fullPanel.right, fullPanel.bottom)
+                    RectF(fullPanel.left, geometry.photoRect.bottom * canvasH, fullPanel.right, fullPanel.bottom)
                 } else fullPanel
                 if (template.panelArgb != 0L && template.family != TemplateFamily.MINI_INSET) {
                     canvas.drawRect(fullPanel, Paint().apply { color = template.panelArgb.toInt() })
@@ -189,19 +227,33 @@ object WatermarkExporter {
         else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
     }
 
-    private fun drawPhotoCropped(canvas: Canvas, photo: Bitmap, dest: RectF, cornerPx: Float, filter: FilterChoice) {
-        // Center-crop source to destination aspect
+    /**
+     * Draws the photo into [dest] honouring the user's manual framing.
+     * The crop window has the destination's aspect, is shrunk by [zoom],
+     * and is positioned by [offsetX]/[offsetY] (-1..1, 0 = centre) — exactly
+     * the drag/pinch framing from the preview. When dest has the photo's
+     * own aspect and zoom is 1, the window is the whole photo: no crop.
+     */
+    private fun drawPhotoCropped(
+        canvas: Canvas, photo: Bitmap, dest: RectF, cornerPx: Float, filter: FilterChoice,
+        offsetX: Float = 0f, offsetY: Float = 0f, zoom: Float = 1f,
+    ) {
         val destAspect = dest.width() / dest.height()
         val srcAspect = photo.width.toFloat() / photo.height
-        val src = if (srcAspect > destAspect) {
-            val w = (photo.height * destAspect).toInt()
-            val left = (photo.width - w) / 2
-            Rect(left, 0, left + w, photo.height)
+        var winW: Float
+        var winH: Float
+        if (srcAspect > destAspect) {
+            winH = photo.height.toFloat(); winW = winH * destAspect
         } else {
-            val h = (photo.width / destAspect).toInt()
-            val top = (photo.height - h) / 2
-            Rect(0, top, photo.width, top + h)
+            winW = photo.width.toFloat(); winH = winW / destAspect
         }
+        val z = zoom.coerceIn(1f, 3f)
+        winW /= z; winH /= z
+        val maxLeft = photo.width - winW
+        val maxTop = photo.height - winH
+        val left = ((offsetX.coerceIn(-1f, 1f) + 1f) / 2f * maxLeft).toInt()
+        val top = ((offsetY.coerceIn(-1f, 1f) + 1f) / 2f * maxTop).toInt()
+        val src = Rect(left, top, (left + winW).toInt().coerceAtMost(photo.width), (top + winH).toInt().coerceAtMost(photo.height))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         filterColorMatrix(filter)?.let { paint.colorFilter = ColorMatrixColorFilter(it) }
 
@@ -214,6 +266,15 @@ object WatermarkExporter {
         } else {
             canvas.drawBitmap(photo, src, dest, paint)
         }
+    }
+
+    /** Whole photo, blurred, filling the canvas (downscale + upscale trick). */
+    private fun drawBlurredBackground(canvas: Canvas, photo: Bitmap, canvasW: Int, canvasH: Int, filter: FilterChoice) {
+        val small = Bitmap.createScaledBitmap(photo, (canvasW / 24).coerceAtLeast(2), (canvasH / 24).coerceAtLeast(2), true)
+        val blurred = Bitmap.createScaledBitmap(small, canvasW, canvasH, true)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        filterColorMatrix(filter)?.let { paint.colorFilter = ColorMatrixColorFilter(it) }
+        canvas.drawBitmap(blurred, 0f, 0f, paint)
     }
 
     private fun filterColorMatrix(filter: FilterChoice): ColorMatrix? = when (filter) {
@@ -258,8 +319,21 @@ object WatermarkExporter {
 
     /** Draws the logo centered at (cx, cy); returns the height used. */
     private fun drawLogo(canvas: Canvas, context: Context?, state: EditorState, cx: Float, cy: Float, heightPx: Float, onDark: Boolean) {
-        // Custom imported logo bitmap wins when present.
-        // (Context is not threaded into every helper; typographic path is the default.)
+        // The brand's REAL logo artwork (downloaded official logo file, or
+        // the user's imported logo) — same image as the preview.
+        realLogoBitmap(state)?.let { bmp ->
+            val aspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+            val drawW = heightPx * aspect
+            val rect = RectF(cx - drawW / 2f, cy - heightPx / 2f, cx + drawW / 2f, cy + heightPx / 2f)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            if (onDark) {
+                paint.colorFilter = android.graphics.PorterDuffColorFilter(
+                    android.graphics.Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN
+                )
+            }
+            canvas.drawBitmap(bmp, null, rect, paint)
+            return
+        }
         val logo: LogoOption = state.logo
         val color = if (onDark && logo.colorArgb == 0xFF111111L) 0xFFFFFFFFL else logo.colorArgb
         when (logo.kind.name) {

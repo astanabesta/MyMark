@@ -41,7 +41,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * logo to the detected brand (the preview AnimatedContent does the motion).
      */
     fun onPhotoPicked(uri: Uri) {
-        _state.update { it.copy(photoUri = uri) }
+        // A new photo starts centered and unzoomed; the user drags to frame.
+        _state.update { it.copy(photoUri = uri, cropOffsetX = 0f, cropOffsetY = 0f, cropZoom = 1f) }
         viewModelScope.launch {
             _isReadingExif.value = true
             val meta: PhotoMeta = withContext(Dispatchers.IO) {

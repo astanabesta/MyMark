@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mymark.app.data.template.TemplateRegistry
 import com.mymark.app.data.template.WatermarkTemplate
+import com.mymark.app.data.template.adaptiveGeometry
 import com.mymark.app.editor.EditorState
 import com.mymark.app.ui.components.WatermarkCanvas
+import com.mymark.app.ui.components.previewSampleFor
 import com.mymark.app.ui.theme.MyMarkGold
 import com.mymark.app.ui.theme.MyMarkMotion
 import com.mymark.app.ui.theme.MyMarkSurface
@@ -112,7 +114,8 @@ fun HomeScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            // Bottom space so the floating liquid-glass bar never covers cards
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -158,10 +161,15 @@ private fun TemplateCard(
             .fluidClickable { onClick() }
             .padding(6.dp)
     ) {
-        // Live mini-render of the template (placeholder photo until one is picked)
+        // Live mini-render of the template with a real sample photo in it,
+        // sized by the template's own adaptive aspect so each card shows
+        // the template's true shape (tall, wide, letterboxed…)
+        val sampleAspect = if (editorState.photoUri != null) editorState.meta.aspectRatio
+            else previewSampleFor(template.layout).second
+        val cardAspect = template.adaptiveGeometry(sampleAspect).canvasAspect.coerceIn(0.62f, 1.66f)
         WatermarkCanvas(
-            state = editorState.copy(templateId = template.id),
-            modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(12.dp))
+            state = editorState.copy(templateId = template.id, cropOffsetX = 0f, cropOffsetY = 0f, cropZoom = 1f),
+            modifier = Modifier.fillMaxWidth().aspectRatio(cardAspect).clip(RoundedCornerShape(12.dp))
         )
         Spacer(Modifier.height(8.dp))
         Text(template.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

@@ -6,6 +6,136 @@ data class FractionRect(val left: Float, val top: Float, val right: Float, val b
     val height: Float get() = bottom - top
 }
 
+/** Template geometry solved for one concrete photo aspect. */
+data class AdaptiveGeometry(
+    /** Width/height the whole watermark canvas should have for this photo. */
+    val canvasAspect: Float,
+    val photoRect: FractionRect,
+    val panelRect: FractionRect?,
+)
+
+/**
+ * Recomputes this template around a photo of [targetPhotoAspect] (w/h).
+ *
+ * The stored [photoRect]/[panelRect] describe the template as seen in the
+ * reference screenshots, on a canvas of [designAspect]. Everything except
+ * the photo's height is preserved in *width units* (margins, panel heights,
+ * gaps), and the photo area is then given exactly [targetPhotoAspect] —
+ * so a landscape photo makes a wide, short template and a portrait photo
+ * makes a tall one, and the photo itself is never cropped to fit a fixed
+ * frame. This is how the reference app behaves (see the Location Ticket
+ * template with a landscape vs. a portrait photo).
+ */
+fun WatermarkTemplate.adaptiveGeometry(targetPhotoAspect: Float): AdaptiveGeometry {
+    val design = designAspect()
+    val p = targetPhotoAspect.coerceIn(0.25f, 4f)
+    val photo = photoRect
+    val panel = panelRect
+
+    val photoW = photo.width
+    val photoHInW = photoW / p
+    val photoTopInW = photo.top / design
+    val photoBottomMarginInW = (1f - photo.bottom) / design
+
+    fun rectFromW(left: Float, topInW: Float, right: Float, heightInW: Float, totalHInW: Float): FractionRect {
+        val aspect = 1f / totalHInW
+        return FractionRect(left, topInW * aspect, right, (topInW + heightInW) * aspect)
+    }
+
+    if (panel == null) {
+        val total = photoTopInW + photoHInW + photoBottomMarginInW
+        return AdaptiveGeometry(1f / total, rectFromW(photo.left, photoTopInW, photo.right, photoHInW, total), null)
+    }
+
+    val enclosesPhoto = panel.left <= photo.left && panel.top <= photo.top &&
+        panel.right >= photo.right && panel.bottom >= photo.bottom
+    val isRightRail = !enclosesPhoto && panel.left >= photo.right - 0.001f
+    val isAbove = !enclosesPhoto && !isRightRail && panel.bottom <= photo.top + 0.001f
+    val isBelow = !enclosesPhoto && !isRightRail && !isAbove && panel.top >= photo.bottom - 0.001f
+
+    return when {
+        enclosesPhoto -> {
+            // Polaroid-style backing card: it grows with the photo inside it.
+            val panelTopInW = panel.top / design
+            val topGapInW = (photo.top - panel.top) / design
+            val bottomGapInW = (panel.bottom - photo.bottom) / design
+            val afterInW = (1f - panel.bottom) / design
+            val panelHInW = topGapInW + photoHInW + bottomGapInW
+            val total = panelTopInW + panelHInW + afterInW
+            AdaptiveGeometry(
+                1f / total,
+                rectFromW(photo.left, panelTopInW + topGapInW, photo.right, photoHInW, total),
+                rectFromW(panel.left, panelTopInW, panel.right, panelHInW, total)
+            )
+        }
+
+        isRightRail -> {
+            // Side rail stretches to whatever height the photo needs.
+            val total = photoTopInW + photoHInW + photoBottomMarginInW
+            val aspect = 1f / total
+            val panelTopInW = panel.top / design
+            val panelBottomInW = total - (1f - panel.bottom) / design
+            AdaptiveGeometry(
+                aspect,
+                rectFromW(photo.left, photoTopInW, photo.right, photoHInW, total),
+                FractionRect(panel.left, panelTopInW * aspect, panel.right, panelBottomInW * aspect)
+            )
+        }
+
+        isAbove -> {
+            val panelTopInW = panel.top / design
+            val panelHInW = panel.height / design
+            val gapInW = (photo.top - panel.bottom) / design
+            val photoTopSolvedInW = panelTopInW + panelHInW + gapInW
+            val total = photoTopSolvedInW + photoHInW + photoBottomMarginInW
+            AdaptiveGeometry(
+                1f / total,
+                rectFromW(photo.left, photoTopSolvedInW, photo.right, photoHInW, total),
+                rectFromW(panel.left, panelTopInW, panel.right, panelHInW, total)
+            )
+        }
+
+        isBelow -> {
+            val gapInW = (panel.top - photo.bottom) / design
+            val panelHInW = panel.height / design
+            val panelTopInW = photoTopInW + photoHInW + gapInW
+            val total = panelTopInW + panelHInW + (1f - panel.bottom) / design
+            AdaptiveGeometry(
+                1f / total,
+                rectFromW(photo.left, photoTopInW, photo.right, photoHInW, total),
+                rectFromW(panel.left, panelTopInW, panel.right, panelHInW, total)
+            )
+        }
+
+        else -> {
+            // Panel overlays the photo's bottom edge (frosted strip, footers on-photo).
+            val total = photoTopInW + photoHInW + photoBottomMarginInW
+            val panelHInW = panel.height / design
+            val panelBottomInW = total - (1f - panel.bottom) / design
+            AdaptiveGeometry(
+                1f / total,
+                rectFromW(photo.left, photoTopInW, photo.right, photoHInW, total),
+                rectFromW(panel.left, panelBottomInW - panelHInW, panel.right, panelHInW, total)
+            )
+        }
+    }
+}
+
+/** Canvas aspect of the reference screenshot each layout was audited from. */
+private fun WatermarkTemplate.designAspect(): Float = when (layout) {
+    TemplateLayout.MAGAZINE_GOLDEN, TemplateLayout.MAGAZINE_BLOOM -> 0.62f
+    TemplateLayout.MINI_INSET -> 0.72f
+    TemplateLayout.LEICA_TOP_HEADER, TemplateLayout.HASSELBLAD_TOP -> 0.80f
+    TemplateLayout.IPHONE_FROSTED -> 0.98f
+    TemplateLayout.LOCATION_TICKET -> 1.05f
+    TemplateLayout.SONY_LETTERBOX, TemplateLayout.FILM_STRIP, TemplateLayout.FUJI_BLACK_FOOTER -> 1.15f
+    TemplateLayout.OPPO_SIDE, TemplateLayout.SONY_SIDE_PILLS,
+    TemplateLayout.CANON_GRADIENT_SIDE, TemplateLayout.FUJI_SIDE_INFO -> 0.95f
+    TemplateLayout.DJI_TOP, TemplateLayout.DJI_FULLBLEED, TemplateLayout.FUJI_PHOTOBY_OVERLAY,
+    TemplateLayout.GIANT_OVERLAY, TemplateLayout.QUOTE_POSTER, TemplateLayout.AURORA_SPLIT -> 1.0f
+    else -> 0.85f
+}
+
 enum class TemplateFamily {
     CLASSIC_BOTTOM, SPLIT_BOTTOM, EMERALD_BOTTOM, PILL_BOTTOM,
     SIDE_PANEL_PILLS, SIDE_PANEL_INFO, FULL_BLEED_OVERLAY, MAGAZINE,

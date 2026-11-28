@@ -71,6 +71,15 @@ data class EditorState(
     val magazineTitle: String = "GOLDEN",
     val font: FontChoice = FontChoice.MISANS,
     val filter: FilterChoice = FilterChoice.NONE,
+    /**
+     * Manual framing, used when a Social-fit ratio crops the photo:
+     * drag offsets in -1..1 (which part of the photo the frame looks at)
+     * and pinch zoom 1..3. In "Original" the whole photo is shown and
+     * these only take effect once the user zooms past 1x.
+     */
+    val cropOffsetX: Float = 0f,
+    val cropOffsetY: Float = 0f,
+    val cropZoom: Float = 1f,
 ) {
     val template get() = TemplateRegistry.byId(templateId)
     val logo get() = BrandRegistry.logo(logoId)
@@ -94,6 +103,15 @@ data class EditorState(
 
     /** Canvas width/height for the chosen Social fit. */
     fun canvasAspect(photoAspect: Float): Float = socialFit.ratio ?: photoAspect
+
+    /**
+     * Aspect (width/height) the PHOTO area should have.
+     * "Original" (= no ratio chosen) means: the photo's own aspect, so the
+     * photo is shown in full and the template grows/shrinks around it —
+     * nothing is cropped. Picking 1:1, 4:5… fixes the photo frame to that
+     * ratio instead, and the user drags/zooms the photo inside it.
+     */
+    fun targetPhotoAspect(photoAspect: Float): Float = socialFit.ratio ?: photoAspect
 
     companion object {
         /** "2026.11.28 15:48" -> "28.11.2026" (best effort). */

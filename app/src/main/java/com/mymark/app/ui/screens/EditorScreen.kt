@@ -59,8 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,8 +78,10 @@ import com.mymark.app.editor.FilterChoice
 import com.mymark.app.editor.FontChoice
 import com.mymark.app.editor.SocialFit
 import com.mymark.app.export.WatermarkExporter
+import com.mymark.app.data.template.adaptiveGeometry
 import com.mymark.app.ui.components.BrandLogo
 import com.mymark.app.ui.components.WatermarkCanvas
+import com.mymark.app.ui.components.previewSampleFor
 import com.mymark.app.ui.components.toFontFamily
 import com.mymark.app.ui.theme.AnimatedWatermarkText
 import com.mymark.app.ui.theme.MyMarkGold
@@ -208,10 +212,16 @@ fun EditorScreen(
             }
         }
 
-        // ---- Preview (aspect ratio springs between Social fits) ----
-        val targetAspect = state.canvasAspect(
-            if (state.meta.imageWidth > 0) state.meta.aspectRatio else 4f / 3f
-        )
+        // ---- Preview (the template adapts to the photo's ratio) ----
+        // "Original": photo shown in full, canvas aspect follows the photo.
+        // A chosen ratio fixes the photo frame; dragging on the preview then
+        // pans the photo inside the frame and pinch zooms — fluidly, via the
+        // crop offsets the exporter applies identically at full resolution.
+        val naturalAspect = if (state.photoUri != null) state.meta.aspectRatio
+            else previewSampleFor(state.template.layout).second
+        val targetAspect = state.template.adaptiveGeometry(
+            state.targetPhotoAspect(naturalAspect)
+        ).canvasAspect
         val animatedAspect by animateFloatAsState(targetAspect, MyMarkMotion.glide(), label = "canvasAspect")
         Box(
             Modifier.fillMaxWidth().weight(1f).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -221,8 +231,21 @@ fun EditorScreen(
                 state = state,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(animatedAspect.coerceIn(0.4f, 2.2f))
+                    .aspectRatio(animatedAspect.coerceIn(0.35f, 2.6f))
                     .clip(RoundedCornerShape(10.dp))
+                    .pointerInput(state.photoUri, state.templateId) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            viewModel.update { current ->
+                                current.copy(
+                                    cropOffsetX = (current.cropOffsetX - pan.x / (size.width / 2f))
+                                        .coerceIn(-1f, 1f),
+                                    cropOffsetY = (current.cropOffsetY - pan.y / (size.height / 2f))
+                                        .coerceIn(-1f, 1f),
+                                    cropZoom = (current.cropZoom * zoom).coerceIn(1f, 3f)
+                                )
+                            }
+                        }
+                    }
             )
         }
 
@@ -389,6 +412,7 @@ private fun LogoPanel(state: EditorState, viewModel: EditorViewModel) {
 
 @Composable
 private fun SocialFitPanel(state: EditorState, viewModel: EditorViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(SocialFit.entries, key = { it.name }) { fit ->
             val selected = fit == state.socialFit
@@ -401,7 +425,12 @@ private fun SocialFitPanel(state: EditorState, viewModel: EditorViewModel) {
             Column(
                 Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .fluidClickable { viewModel.update { it.copy(socialFit = fit) } }
+                    .fluidClickable {
+                        // New frame starts centred; the user drags to frame it.
+                        viewModel.update {
+                            it.copy(socialFit = fit, cropOffsetX = 0f, cropOffsetY = 0f, cropZoom = 1f)
+                        }
+                    }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -419,6 +448,27 @@ private fun SocialFitPanel(state: EditorState, viewModel: EditorViewModel) {
                 Text(fit.label, color = labelColor, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             }
         }
+    }
+    // Framing help: Original never crops; a fixed ratio is drag-framed.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (state.socialFit == SocialFit.ORIGINAL)
+                "Original: full photo shown — the template adapts to its ratio, nothing is cropped."
+            else
+                "Drag the photo in the preview to frame it · pinch to zoom.",
+            color = Color(0xFFA79E8E), fontSize = 12.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (state.cropOffsetX != 0f || state.cropOffsetY != 0f || state.cropZoom != 1f) {
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(MyMarkSurfaceHigh)
+                    .fluidClickable {
+                        viewModel.update { it.copy(cropOffsetX = 0f, cropOffsetY = 0f, cropZoom = 1f) }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) { Text("Reset frame", color = MyMarkGold, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
     }
 }
 
@@ -527,7 +577,7 @@ private fun LocationPanel(state: EditorState, viewModel: EditorViewModel) {
 private fun TextPanel(state: EditorState, viewModel: EditorViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EditorTextField("Signature (shown as © …)", state.signature, { v -> viewModel.update { it.copy(signature = v) } }, Modifier.fillMaxWidth())
-        if (state.templateId == "magazine") {
+        if (state.templateId.startsWith("magazine")) {
             EditorTextField("Magazine title", state.magazineTitle, { v -> viewModel.update { it.copy(magazineTitle = v) } }, Modifier.fillMaxWidth())
         } else {
             Text("Switch to the Magazine template to edit its giant title.", color = Color(0xFFA79E8E), fontSize = 12.sp)

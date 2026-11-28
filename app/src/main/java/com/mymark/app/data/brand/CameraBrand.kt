@@ -3,13 +3,12 @@ package com.mymark.app.data.brand
 /**
  * Camera + smartphone brand registry.
  *
- * IMPORTANT — about the artwork: the wordmarks below are *typographic*
- * renderings (styled text + simple shapes drawn in code), not copies of
- * official logo files. That keeps the app shippable without bundling
- * trademarked artwork. To use an official logo, drop the brand's approved
- * PNG/SVG into the app (or import it per-photo from the Logo editor tab —
- * see EditorScreen) and it replaces the typographic rendering.
- * See docs/LOGOS_AND_DETECTION.md for the full guide.
+ * About the artwork: the logos are the brands' REAL logo files, downloaded
+ * from the official logo uploads (Wikimedia Commons / Simple Icons) into
+ * res/drawable-nodpi — see BrandLogoResources.kt for the id -> file map.
+ * The wordmark/kind fields below only describe each variant for the picker;
+ * the rendered artwork is always the genuine downloaded logo. Users can
+ * still import their own logo per-photo from the Logo editor tab.
  */
 
 enum class WordmarkFont { CURSIVE, SERIF, SANS, MONO }

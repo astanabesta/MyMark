@@ -43,7 +43,7 @@ fun SettingsScreen(editorState: EditorState) {
     Column(
         Modifier.fillMaxSize().background(Color.Black)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 120.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
     ) {
         Text("Settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp)
