@@ -100,6 +100,8 @@ dependencies {
 
     implementation(libs.androidx.exifinterface)
     implementation(libs.coil.compose)
+    // Real liquid glass (backdrop capture + blur + lens refraction) for the bar
+    implementation(libs.kyant.backdrop)
 
     testImplementation(libs.junit)
 }

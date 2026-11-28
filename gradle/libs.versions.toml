@@ -1,13 +1,17 @@
 [versions]
-agp = "8.5.2"
-kotlin = "2.0.20"
+agp = "8.11.1"
+kotlin = "2.2.21"
 coreKtx = "1.13.1"
 junit = "4.13.2"
 lifecycle = "2.8.6"
 activityCompose = "1.9.3"
-composeBom = "2024.09.02"
+composeBom = "2025.10.01"
 exifinterface = "1.3.7"
 coil = "2.7.0"
+# Kyant Backdrop: real liquid-glass backdrop sampling (blur + vibrancy +
+# AGSL lens refraction) for the bottom bar. 1.0.0 is the release built
+# against Kotlin 2.2.21 / AndroidX Compose 1.9.4, matching the versions above.
+backdrop = "1.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -24,6 +28,7 @@ androidx-material3 = { group = "androidx.compose.material3", name = "material3" 
 androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
+kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

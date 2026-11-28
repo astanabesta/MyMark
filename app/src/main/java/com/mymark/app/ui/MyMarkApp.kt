@@ -50,8 +50,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import com.mymark.app.editor.EditorViewModel
 import com.mymark.app.update.UpdateState
 import com.mymark.app.ui.screens.CreateScreen
@@ -117,6 +125,13 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
+    // Liquid glass source: everything the bar floats over is recorded into
+    // this layer; the bar then samples it (blur + lens refraction).
+    val backdrop = rememberLayerBackdrop {
+        drawRect(Color.Black)
+        drawContent()
+    }
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AnimatedContent(
             targetState = screen,
@@ -131,18 +146,19 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
                     .using(SizeTransform(clip = false) { _, _ -> MyMarkMotion.glide() })
             },
             label = "screenTransition",
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
         ) { target ->
             when (target) {
                 AppScreen.HOME -> HomeScreen(
                     editorState = editorState,
                     gridColumns = appSettings.homeGridColumns,
-                    onPickPhoto = pickPhoto,
+                    onGridColumnsChange = { columns ->
+                        editorViewModel.updateSettings { it.copy(homeGridColumns = columns) }
+                    },
                     onTemplateChosen = { templateId ->
                         editorViewModel.chooseTemplate(templateId)
                         pickPhoto()
-                    },
-                    onOpenEditor = { screen = AppScreen.EDITOR }
+                    }
                 )
 
                 AppScreen.CREATE -> CreateScreen(
@@ -162,6 +178,8 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
         if (screen != AppScreen.EDITOR) {
             LiquidGlassBottomBar(
                 screen = screen,
+                backdrop = backdrop,
+                showCameraButton = screen != AppScreen.HOME,
                 onHome = { screen = AppScreen.HOME },
                 onCreate = { screen = AppScreen.CREATE },
                 onPhotos = pickPhoto,
@@ -237,6 +255,8 @@ private fun UpdateDialogs(viewModel: EditorViewModel, state: UpdateState) {
 @Composable
 private fun LiquidGlassBottomBar(
     screen: AppScreen,
+    backdrop: Backdrop,
+    showCameraButton: Boolean,
     onHome: () -> Unit,
     onCreate: () -> Unit,
     onPhotos: () -> Unit,
@@ -258,22 +278,40 @@ private fun LiquidGlassBottomBar(
             .padding(start = 20.dp, end = 20.dp, bottom = 22.dp)
             .height(86.dp)
     ) {
-        // --- Smoked liquid-glass capsule ---
+        // --- Liquid-glass capsule ---
+        // Real effect, not a tint: Kyant Backdrop samples the recorded
+        // screen layer behind the bar and runs vibrancy (saturation) ->
+        // blur -> AGSL lens refraction (API 33+; blur-only on 31-32,
+        // tint fallback below), then a smoked surface + specular edge.
+        val density = LocalDensity.current
+        val blurPx = with(density) { 9.dp.toPx() }
+        val lensHeightPx = with(density) { 20.dp.toPx() }
+        val lensAmountPx = with(density) { 24.dp.toPx() }
         BoxWithConstraints(
             Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth(0.815f)
+                .fillMaxWidth(if (showCameraButton) 0.815f else 1f)
                 .height(70.dp)
-                .shadow(18.dp, RoundedCornerShape(50), clip = false)
-                .clip(RoundedCornerShape(50))
-                // Translucent smoke: whatever scrolls behind shows through.
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF3A3A3E).copy(alpha = 0.62f),
-                            Color(0xFF101013).copy(alpha = 0.78f)
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { RoundedCornerShape(50) },
+                    effects = {
+                        vibrancy()
+                        blur(blurPx)
+                        lens(lensHeightPx, lensAmountPx, chromaticAberration = true)
+                    },
+                    onDrawSurface = {
+                        drawRect(Color(0xFF0B0B0E).copy(alpha = 0.46f))
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.13f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.16f)
+                                )
+                            )
                         )
-                    )
+                    }
                 )
                 // Specular top edge of the glass.
                 .border(
@@ -283,6 +321,7 @@ private fun LiquidGlassBottomBar(
                     ),
                     RoundedCornerShape(50)
                 )
+                .clip(RoundedCornerShape(50))
                 .padding(5.dp)
         ) {
             val pillWidth = maxWidth / tabs.size.toFloat()
@@ -331,7 +370,8 @@ private fun LiquidGlassBottomBar(
         }
 
         // --- Separate gold camera circle, overlapping the capsule ---
-        Box(
+        // Removed on Home by request; the capsule takes the full width there.
+        if (showCameraButton) Box(
             Modifier
                 .align(Alignment.CenterEnd)
                 .size(86.dp)
