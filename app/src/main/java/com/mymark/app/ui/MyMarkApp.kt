@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
@@ -45,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -88,9 +85,8 @@ private data class GlassTab(val screen: AppScreen?, val icon: ImageVector, val d
  *    softened — the liquid-glass feel),
  *  - the selected tab sits inside a mustard-gold oval that fills the
  *    capsule's height and *glides* to the next tab on a spring,
- *  - no text labels, just icons,
- *  - and a separate, larger gold circle with the camera, overlapping the
- *    capsule's right edge.
+ *  - no text labels, just icons, and no separate camera circle — the
+ *    capsule spans the full width on every screen.
  *
  * Screen changes are AnimatedContent with a spring slide + fade — screens
  * glide in from the side and the outgoing one floats out. No instant swaps.
@@ -179,12 +175,10 @@ fun MyMarkApp(editorViewModel: EditorViewModel) {
             LiquidGlassBottomBar(
                 screen = screen,
                 backdrop = backdrop,
-                showCameraButton = screen != AppScreen.HOME,
                 onHome = { screen = AppScreen.HOME },
                 onCreate = { screen = AppScreen.CREATE },
                 onPhotos = pickPhoto,
                 onSettings = { screen = AppScreen.SETTINGS },
-                onCamera = pickPhoto,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -256,12 +250,10 @@ private fun UpdateDialogs(viewModel: EditorViewModel, state: UpdateState) {
 private fun LiquidGlassBottomBar(
     screen: AppScreen,
     backdrop: Backdrop,
-    showCameraButton: Boolean,
     onHome: () -> Unit,
     onCreate: () -> Unit,
     onPhotos: () -> Unit,
     onSettings: () -> Unit,
-    onCamera: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tabs = listOf(
@@ -283,14 +275,18 @@ private fun LiquidGlassBottomBar(
         // screen layer behind the bar and runs vibrancy (saturation) ->
         // blur -> AGSL lens refraction (API 33+; blur-only on 31-32,
         // tint fallback below), then a smoked surface + specular edge.
+        // Liquid, not frosted: keep the blur LOW and the surface mostly
+        // clear so content stays recognisable through the glass, and let
+        // the strong lens bend/refract it at the edges — heavy blur + a
+        // milky surface is what made it read as frosted glass.
         val density = LocalDensity.current
-        val blurPx = with(density) { 9.dp.toPx() }
-        val lensHeightPx = with(density) { 20.dp.toPx() }
-        val lensAmountPx = with(density) { 24.dp.toPx() }
+        val blurPx = with(density) { 3.dp.toPx() }
+        val lensHeightPx = with(density) { 24.dp.toPx() }
+        val lensAmountPx = with(density) { 32.dp.toPx() }
         BoxWithConstraints(
             Modifier
                 .align(Alignment.CenterStart)
-                .fillMaxWidth(if (showCameraButton) 0.815f else 1f)
+                .fillMaxWidth()
                 .height(70.dp)
                 .drawBackdrop(
                     backdrop = backdrop,
@@ -301,13 +297,13 @@ private fun LiquidGlassBottomBar(
                         lens(lensHeightPx, lensAmountPx, chromaticAberration = true)
                     },
                     onDrawSurface = {
-                        drawRect(Color(0xFF0B0B0E).copy(alpha = 0.46f))
+                        drawRect(Color(0xFF0B0B0E).copy(alpha = 0.28f))
                         drawRect(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.13f),
+                                    Color.White.copy(alpha = 0.10f),
                                     Color.Transparent,
-                                    Color.Black.copy(alpha = 0.16f)
+                                    Color.Black.copy(alpha = 0.10f)
                                 )
                             )
                         )
@@ -317,7 +313,7 @@ private fun LiquidGlassBottomBar(
                 .border(
                     1.dp,
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))
+                        listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.10f))
                     ),
                     RoundedCornerShape(50)
                 )
@@ -369,24 +365,8 @@ private fun LiquidGlassBottomBar(
             }
         }
 
-        // --- Separate gold camera circle, overlapping the capsule ---
-        // Removed on Home by request; the capsule takes the full width there.
-        if (showCameraButton) Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .size(86.dp)
-                .shadow(16.dp, CircleShape, clip = false)
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFC61A), Color(0xFFF5A301))))
-                .fluidClickable { onCamera() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.CameraAlt,
-                contentDescription = "Add a photo",
-                tint = Color.Black,
-                modifier = Modifier.size(38.dp)
-            )
-        }
+        // No separate camera circle on any screen (removed by request) —
+        // the glass capsule spans the full width everywhere; photos are
+        // added from the gallery tab or by tapping a template.
     }
 }

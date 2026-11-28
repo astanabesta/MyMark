@@ -134,8 +134,8 @@ object BrandRegistry {
      */
     val logos: List<LogoOption> = listOf(
         // --- Cameras ---
-        LogoOption("leica_script", LEICA, "Leica Script", "Leica", LogoKind.WORDMARK, 0xFFE30613, font = WordmarkFont.CURSIVE, italic = true),
         LogoOption("leica_dot", LEICA, "Leica Dot", "Leica", LogoKind.RED_DOT, 0xFFFFFFFF, badgeArgb = 0xFFE30613, font = WordmarkFont.CURSIVE, italic = true),
+        LogoOption("leica_script", LEICA, "Leica Script", "Leica", LogoKind.WORDMARK, 0xFFE30613, font = WordmarkFont.CURSIVE, italic = true),
         LogoOption("canon_red", CANON, "Canon", "Canon", LogoKind.WORDMARK, 0xFFBC0024, font = WordmarkFont.SERIF, italic = true),
         LogoOption("nikon_black", NIKON, "Nikon", "Nikon", LogoKind.WORDMARK, 0xFF111111, font = WordmarkFont.SANS, italic = true),
         LogoOption("nikon_yellow", NIKON, "Nikon Yellow", "Nikon", LogoKind.BADGE, 0xFF111111, badgeArgb = 0xFFFFE600, font = WordmarkFont.SANS, italic = true),
@@ -161,8 +161,8 @@ object BrandRegistry {
         LogoOption("samsung", SAMSUNG, "Samsung", "SAMSUNG", LogoKind.WORDMARK, 0xFF1428A0, letterSpacingEm = 0.16f),
         LogoOption("google", GOOGLE, "Google", "Google", LogoKind.WORDMARK, 0xFF4285F4, bold = false),
         LogoOption("pixel", GOOGLE, "Pixel", "Pixel", LogoKind.WORDMARK, 0xFF111111, bold = false),
-        LogoOption("xiaomi", XIAOMI, "Xiaomi", "Xiaomi", LogoKind.WORDMARK, 0xFFFF6900),
         LogoOption("xiaomi_mi", XIAOMI, "Mi", "mi", LogoKind.ACCENT_SQUARE, 0xFFFFFFFF, badgeArgb = 0xFFFF6900),
+        LogoOption("xiaomi", XIAOMI, "Xiaomi", "Xiaomi", LogoKind.WORDMARK, 0xFFFF6900),
         LogoOption("oppo", OPPO, "OPPO", "OPPO", LogoKind.WORDMARK, 0xFF0B6B3A, letterSpacingEm = 0.22f),
         LogoOption("oppo_h", OPPO, "OPPO Hasselblad H", "H", LogoKind.SYMBOL, 0xFFFFFFFF, font = WordmarkFont.SERIF, italic = true),
         LogoOption("vivo", VIVO, "vivo", "vivo", LogoKind.WORDMARK, 0xFF0057FF, bold = false),

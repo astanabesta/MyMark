@@ -50,3 +50,66 @@ fun logoDrawableRes(logo: LogoOption): Int? = when (logo.id) {
         else -> null
     }
 }
+
+/** What the brand's real artwork actually contains. */
+enum class LogoArtworkForm {
+    /** Symbol only, no brand name in the artwork (Apple, Mi, Huawei fan…). */
+    SYMBOL_ONLY,
+
+    /** Brand name only, no symbol (Canon, SONY, FUJIFILM…). */
+    WORDMARK_ONLY,
+
+    /** Symbol AND brand name already combined in one artwork
+     *  (Leica dot, Nikon badge, Motorola, Sigma, GoPro, Polaroid…). */
+    COMBINED,
+}
+
+fun logoArtworkForm(logo: LogoOption): LogoArtworkForm? = when (logoDrawableRes(logo)) {
+    R.drawable.logo_apple, R.drawable.logo_huawei, R.drawable.logo_xiaomi,
+    R.drawable.logo_insta360, R.drawable.logo_oneplus -> LogoArtworkForm.SYMBOL_ONLY
+
+    R.drawable.logo_leica, R.drawable.logo_motorola, R.drawable.logo_sigma,
+    R.drawable.logo_nikon, R.drawable.logo_gopro, R.drawable.logo_polaroid ->
+        LogoArtworkForm.COMBINED
+
+    null -> null
+    else -> LogoArtworkForm.WORDMARK_ONLY
+}
+
+/** True when the artwork itself already spells the brand name. */
+fun logoContainsWordmark(logo: LogoOption): Boolean =
+    logoArtworkForm(logo).let {
+        it == LogoArtworkForm.WORDMARK_ONLY || it == LogoArtworkForm.COMBINED
+    }
+
+/**
+ * One picker entry per DISTINCT artwork. Several brands offer a symbol
+ * variant and a text variant (Leica Script / Leica Dot, Sony / Sony α,
+ * Xiaomi / Mi…), but where the brand's real logo file is a single combined
+ * symbol+text artwork, both variants would render the identical image —
+ * showing both is a duplicate. Such brands get exactly one entry here.
+ */
+fun pickerLogoOptions(): List<LogoOption> =
+    BrandRegistry.logos.distinctBy { logo -> logoDrawableRes(logo) ?: logo.id }
+
+/**
+ * Device name with the leading brand word removed ("Canon EOS R5" ->
+ * "EOS R5"). Used where a template sets the device name right next to a
+ * logo whose artwork already contains the brand wordmark — printing both
+ * would show the brand name twice. Symbol-only logos keep the full name.
+ */
+fun deviceModelOnly(deviceName: String, logo: LogoOption): String {
+    if (!logoContainsWordmark(logo)) return deviceName
+    val trimmed = deviceName.trim()
+    val first = trimmed.substringBefore(' ')
+    if (first.isEmpty() || first.length >= trimmed.length) return trimmed
+    val brandWords = listOf(
+        logo.wordmark.trim(),
+        BrandRegistry.brand(logo.brandId).displayName.substringBefore(' ').trim(),
+    )
+    return if (brandWords.any { it.equals(first, ignoreCase = true) }) {
+        trimmed.substring(first.length).trim().ifBlank { trimmed }
+    } else {
+        trimmed
+    }
+}

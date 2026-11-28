@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mymark.app.data.brand.BrandRegistry
+import com.mymark.app.data.brand.pickerLogoOptions
 import com.mymark.app.data.template.TemplateRegistry
 import com.mymark.app.editor.EditorState
 import com.mymark.app.editor.EditorTab
@@ -385,7 +386,7 @@ private fun LogoPanel(state: EditorState, viewModel: EditorViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(BrandRegistry.logos, key = { it.id }) { logo ->
+            items(pickerLogoOptions(), key = { it.id }) { logo ->
                 val selected = logo.id == state.logoId && state.customLogoUri == null
                 val borderColor by animateColorAsState(
                     if (selected) MyMarkGold else Color.Transparent, MyMarkMotion.fluid(), label = "logoBorder"

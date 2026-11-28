@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import com.mymark.app.R
+import com.mymark.app.data.brand.deviceModelOnly
 import com.mymark.app.data.template.FractionRect
 import com.mymark.app.data.template.TemplateLayout
 import com.mymark.app.data.template.adaptiveGeometry
@@ -84,23 +85,56 @@ fun PlaceholderPhoto(modifier: Modifier = Modifier) {
 }
 
 /**
- * Bundled sample photo (and its aspect) shown in template previews when the
- * user has not picked a photo yet — this is what makes every template card
- * on Home instantly recognisable. Picks a subject that suits the layout's
- * orientation.
+ * Bundled sample photos (and their aspects) shown in template previews when
+ * the user has not picked a photo yet — this is what makes every template
+ * card on Home instantly recognisable.
+ *
+ * Each template picks from a POOL of different subjects suited to its
+ * orientation, rotated by the template's position in the registry — so
+ * neighbouring cards never show the same photo and the Home mosaic reads
+ * like a real gallery instead of one photo repeated 37 times.
  */
-fun previewSampleFor(layout: TemplateLayout): Pair<Int, Float> = when (layout) {
-    TemplateLayout.IPHONE_FROSTED, TemplateLayout.SONY_LETTERBOX, TemplateLayout.FILM_STRIP,
-    TemplateLayout.FUJI_BLACK_FOOTER, TemplateLayout.FUJI_SIDE_INFO, TemplateLayout.LOCATION_TICKET,
-    TemplateLayout.CANON_PILLS, TemplateLayout.LEICA_DOT_SPLIT, TemplateLayout.HASSELBLAD_TOP,
-    TemplateLayout.LEICA_TOP_HEADER, TemplateLayout.DJI_TOP ->
-        R.drawable.preview_landscape to 1.5f
+private val PREVIEW_LANDSCAPE_POOL: List<Pair<Int, Float>> = listOf(
+    R.drawable.preview_landscape to 1.5f,
+    R.drawable.preview_city to 1.5f,
+    R.drawable.preview_bird to 1.5f,
+    R.drawable.preview_desert to 1.5f,
+    R.drawable.preview_mosque to 1.5f,
+    R.drawable.preview_snow to 1.5f,
+    R.drawable.preview_aurora to 1.5f,
+    R.drawable.preview_car to 1.78f,
+)
 
-    TemplateLayout.POLAROID_CALENDAR, TemplateLayout.MINI_INSET,
-    TemplateLayout.BLUR_CENTER, TemplateLayout.CANON_CENTERED_LOCATION ->
-        R.drawable.preview_still to 1f
+private val PREVIEW_PORTRAIT_POOL: List<Pair<Int, Float>> = listOf(
+    R.drawable.preview_portrait to 0.75f,
+    R.drawable.preview_temple to 0.75f,
+    R.drawable.preview_balloon to 0.75f,
+    R.drawable.preview_tulip to 0.75f,
+)
 
-    else -> R.drawable.preview_portrait to 0.75f
+private val PREVIEW_SQUARE_POOL: List<Pair<Int, Float>> = listOf(
+    R.drawable.preview_still to 1f,
+    R.drawable.preview_bird to 1f,
+    R.drawable.preview_mosque to 1f,
+    R.drawable.preview_tulip to 1f,
+)
+
+fun previewSampleFor(layout: TemplateLayout, templateId: String = ""): Pair<Int, Float> {
+    val pool = when (layout) {
+        TemplateLayout.IPHONE_FROSTED, TemplateLayout.SONY_LETTERBOX, TemplateLayout.FILM_STRIP,
+        TemplateLayout.FUJI_BLACK_FOOTER, TemplateLayout.FUJI_SIDE_INFO, TemplateLayout.LOCATION_TICKET,
+        TemplateLayout.CANON_PILLS, TemplateLayout.LEICA_DOT_SPLIT, TemplateLayout.HASSELBLAD_TOP,
+        TemplateLayout.LEICA_TOP_HEADER, TemplateLayout.DJI_TOP -> PREVIEW_LANDSCAPE_POOL
+
+        TemplateLayout.POLAROID_CALENDAR, TemplateLayout.MINI_INSET,
+        TemplateLayout.BLUR_CENTER, TemplateLayout.CANON_CENTERED_LOCATION -> PREVIEW_SQUARE_POOL
+
+        else -> PREVIEW_PORTRAIT_POOL
+    }
+    val index = com.mymark.app.data.template.TemplateRegistry.templates
+        .indexOfFirst { it.id == templateId }
+    val rotation = if (index >= 0) index else templateId.hashCode()
+    return pool[Math.floorMod(rotation, pool.size)]
 }
 
 @Composable
@@ -156,7 +190,7 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
     // the photo's own aspect (nothing cropped) and the canvas grows around
     // it; a chosen Social-fit ratio fixes the photo frame instead, and the
     // photo can be dragged/zoomed inside it (EditorState.crop*).
-    val (previewRes, previewAspect) = previewSampleFor(layout)
+    val (previewRes, previewAspect) = previewSampleFor(layout, template.id)
     val naturalAspect = if (state.photoUri != null) meta.aspectRatio else previewAspect
     val geometry = template.adaptiveGeometry(state.targetPhotoAspect(naturalAspect))
     val photoRect = geometry.photoRect
@@ -342,7 +376,7 @@ private fun CenterLine(state: EditorState, color: Color, fontFamily: FontFamily,
 private fun CenteredBar(state: EditorState, specs: String, signatureLine: String, fg: Color, muted: Color, fontFamily: FontFamily, w: Dp, onPhoto: Boolean = false, compact: Boolean = false, location: String = "", showDeviceFirst: Boolean = false) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         if (showDeviceFirst) {
-            AnimatedWatermarkText(text = state.effectiveMeta().deviceName, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (w.value * 0.028f).sp), color = fg, textAlign = TextAlign.Center)
+            AnimatedWatermarkText(text = deviceModelOnly(state.effectiveMeta().deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (w.value * 0.028f).sp), color = fg, textAlign = TextAlign.Center)
             Spacer(Modifier.height(w * 0.012f))
         }
         BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * if (compact) 0.045f else 0.06f, tintOnDark = onPhoto)
@@ -476,7 +510,7 @@ private fun SidePills(state: EditorState, fg: Color, muted: Color, fontFamily: F
         if (logoFirst) {
             BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.042f, tintOnDark = true)
             Spacer(Modifier.height(w * 0.014f))
-            Text(meta.deviceName, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.023f).sp), color = fg, textAlign = TextAlign.Center)
+            Text(deviceModelOnly(meta.deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.023f).sp), color = fg, textAlign = TextAlign.Center)
             Spacer(Modifier.height(w * 0.02f))
         }
         SpecPill(meta.focalDisplayMm?.toString() ?: "—", "mm", fg, muted, fontFamily, w, outline)
@@ -488,7 +522,7 @@ private fun SidePills(state: EditorState, fg: Color, muted: Color, fontFamily: F
         SpecPill(meta.iso?.toString() ?: "—", "ISO", fg, muted, fontFamily, w, outline)
         if (!logoFirst) {
             Spacer(Modifier.height(w * 0.03f))
-            Text(meta.deviceName, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.023f).sp), color = fg, textAlign = TextAlign.Center)
+            Text(deviceModelOnly(meta.deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.023f).sp), color = fg, textAlign = TextAlign.Center)
             Spacer(Modifier.height(w * 0.01f))
             BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.045f, tintOnDark = outline)
         }
@@ -500,7 +534,7 @@ private fun CanonPills(state: EditorState, fg: Color, muted: Color, fontFamily: 
     val meta = state.effectiveMeta()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(meta.deviceName, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (w.value * 0.026f).sp), color = fg)
+            Text(deviceModelOnly(meta.deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (w.value * 0.026f).sp), color = fg)
             Spacer(Modifier.width(w * 0.03f))
             BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.042f)
         }
@@ -521,7 +555,7 @@ private fun LeicaDotSplit(state: EditorState, fg: Color, muted: Color, fontFamil
         BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.055f)
         Spacer(Modifier.width(w * 0.035f))
         Column {
-            Text(meta.deviceName, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.03f).sp), color = fg)
+            Text(deviceModelOnly(meta.deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.03f).sp), color = fg)
             Text(meta.specsLine(), style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.021f).sp), color = muted)
         }
         Spacer(Modifier.width(w * 0.03f))
@@ -541,7 +575,7 @@ private fun IPhonePanel(state: EditorState, fontFamily: FontFamily, w: Dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.04f, tintOnDark = true)
             Spacer(Modifier.width(w * 0.015f))
-            Text(meta.deviceName, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (w.value * 0.032f).sp), color = Color.White)
+            Text(deviceModelOnly(meta.deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold, fontSize = (w.value * 0.032f).sp), color = Color.White)
         }
         Spacer(Modifier.height(w * 0.018f))
         Box(Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(50)).padding(horizontal = w * 0.05f, vertical = w * 0.014f)) {
@@ -579,7 +613,7 @@ private fun CanonDarkQuote(state: EditorState, fontFamily: FontFamily, w: Dp) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.048f, tintOnDark = true)
         Spacer(Modifier.height(w * 0.01f))
-        Text(meta.deviceName, style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.024f).sp), color = Color.White)
+        Text(deviceModelOnly(meta.deviceName, state.logo), style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.024f).sp), color = Color.White)
         Text("Photo by ${state.signature}", style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.022f).sp), color = Color(0xFFB9B9B9))
         Spacer(Modifier.height(w * 0.012f))
         Text("\"You don't take a photograph, you make it.\"", style = TextStyle(fontFamily = fontFamily, fontStyle = FontStyle.Italic, fontSize = (w.value * 0.021f).sp), color = Color(0xFFB9B9B9))
@@ -594,7 +628,7 @@ private fun LeicaTopHeader(state: EditorState, fg: Color, muted: Color, fontFami
         Row(verticalAlignment = Alignment.CenterVertically) {
             BrandLogo(logo = state.logo, customLogoUri = state.customLogoUri, heightDp = w.value * 0.042f)
             Spacer(Modifier.width(w * 0.018f))
-            Text(meta.deviceName.uppercase(), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Black, fontSize = (w.value * 0.036f).sp, letterSpacing = (w.value * 0.002f).sp), color = fg)
+            Text(deviceModelOnly(meta.deviceName, state.logo).uppercase(), style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Black, fontSize = (w.value * 0.036f).sp, letterSpacing = (w.value * 0.002f).sp), color = fg)
         }
         Spacer(Modifier.height(w * 0.008f))
         Text(meta.specsLine().replace("  ", "  /  "), style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.023f).sp), color = muted)
@@ -616,7 +650,7 @@ private fun FujiPhotoBy(state: EditorState, fontFamily: FontFamily, w: Dp) {
                 Spacer(Modifier.width(w * 0.02f))
                 Text(meta.dateDisplay, style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.023f).sp), color = Color(0xFFE8E8E8))
             }
-            Text("${meta.deviceName}  ${meta.specsLine()}", style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.022f).sp), color = Color(0xFFE8E8E8))
+            Text("${deviceModelOnly(meta.deviceName, state.logo)}  ${meta.specsLine()}", style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.022f).sp), color = Color(0xFFE8E8E8))
         }
     }
 }

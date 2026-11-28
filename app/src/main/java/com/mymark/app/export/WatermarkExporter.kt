@@ -20,6 +20,7 @@ import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import com.mymark.app.data.brand.LogoOption
 import com.mymark.app.data.brand.WordmarkFont
+import com.mymark.app.data.brand.deviceModelOnly
 import com.mymark.app.data.brand.logoDrawableRes
 import com.mymark.app.data.template.TemplateFamily
 import com.mymark.app.data.template.adaptiveGeometry
@@ -498,7 +499,7 @@ object WatermarkExporter {
         val meta = state.effectiveMeta()
         drawLogo(canvas, null, state, panel.left + w * 0.055f, panel.centerY(), w * 0.06f, true)
         val name = textPaint(state.font, w * 0.031f, 0xFFFFFFFFL, bold = true)
-        canvas.drawText(meta.deviceName, panel.left + w * 0.11f, panel.centerY() - w * 0.006f, name)
+        canvas.drawText(deviceModelOnly(meta.deviceName, state.logo), panel.left + w * 0.11f, panel.centerY() - w * 0.006f, name)
         val specs = textPaint(state.font, w * 0.024f, 0xFFCDE8DAL)
         canvas.drawText(meta.specsLine(), panel.left + w * 0.11f, panel.centerY() + w * 0.032f, specs)
     }
@@ -557,7 +558,7 @@ object WatermarkExporter {
         }
         val name = textPaint(state.font, w * 0.024f, fg, bold = true)
         name.textAlign = Paint.Align.CENTER
-        canvas.drawText(meta.deviceName, panel.centerX(), cy + panel.height() * 0.05f, name)
+        canvas.drawText(deviceModelOnly(meta.deviceName, state.logo), panel.centerX(), cy + panel.height() * 0.05f, name)
         drawLogo(canvas, null, state, panel.centerX(), cy + panel.height() * 0.14f, w * 0.045f, onDark)
     }
 

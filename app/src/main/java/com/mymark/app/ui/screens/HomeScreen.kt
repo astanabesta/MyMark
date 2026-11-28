@@ -351,7 +351,7 @@ private fun HomeTemplateCard(
 // ------------------------------------------------------------------ rows
 
 private fun homeAspect(template: WatermarkTemplate): Float {
-    val sampleAspect = previewSampleFor(template.layout).second
+    val sampleAspect = previewSampleFor(template.layout, template.id).second
     return template.adaptiveGeometry(sampleAspect).canvasAspect.coerceIn(0.5f, 2.1f)
 }
 
