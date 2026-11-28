@@ -40,7 +40,7 @@ jobs:
       #   KEY_PASSWORD       key password
       # Without them the APK is signed with the debug key (installable for
       # testing, but do NOT distribute it as your production identity).
-      - name: Decode keystore (if provided)
+      - name: Decode keystore (required for Tag releases)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -48,8 +48,11 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mymark-release.jks"
             echo "MYMARK_KEYSTORE_FILE=$RUNNER_TEMP/mymark-release.jks" >> "$GITHUB_ENV"
             echo "Keystore decoded — release signing enabled."
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is required for Tag releases. Without a stable release keystore, every CI runner signs with a different debug certificate and Android rejects updates with 'package conflicts with an existing package'. Add KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD in repo Settings → Secrets and variables → Actions, then re-run."
+            exit 1
           else
-            echo "No KEYSTORE_BASE64 secret — falling back to debug signing."
+            echo "No KEYSTORE_BASE64 secret — manual dev build only, falling back to debug signing."
           fi
 
       - name: Build release APK
