@@ -1,0 +1,111 @@
+package com.mymark.app.editor
+
+import android.net.Uri
+import com.mymark.app.data.brand.BrandRegistry
+import com.mymark.app.data.brand.PhotoMeta
+import com.mymark.app.data.template.TemplateRegistry
+
+enum class SocialFit(val label: String, val ratio: Float?) {
+    ORIGINAL("Original", null),
+    SQUARE("1:1", 1f),
+    PORTRAIT_4_5("4:5", 4f / 5f),
+    PORTRAIT_3_4("3:4", 3f / 4f),
+    STORY_9_16("9:16", 9f / 16f),
+    WIDE_16_9("16:9", 16f / 9f),
+    CLASSIC_3_2("3:2", 3f / 2f),
+}
+
+enum class FontChoice(val label: String) {
+    MISANS("MiSans"),
+    BREEZE("BreezeSans"),
+    SERIF("Serif"),
+    MONO("Mono"),
+}
+
+enum class FilterChoice(val label: String) {
+    NONE("None"),
+    BW("B&W"),
+    WARM("Warm"),
+    COOL("Cool"),
+    VIVID("Vivid"),
+    FADE("Fade"),
+}
+
+enum class EditorTab(val label: String) {
+    TEMPLATE("Template"),
+    LOGO("Logo"),
+    SOCIAL_FIT("Social fit"),
+    PARAMETER("Parameter"),
+    TIME("Time"),
+    LOCATION("Location"),
+    TEXT("Text"),
+    FONT("Font"),
+    FILTER("Filter"),
+}
+
+/** Everything the user can change about one watermarked photo. Immutable; copied on edit. */
+data class EditorState(
+    val photoUri: Uri? = null,
+    val meta: PhotoMeta = PhotoMeta(),
+    val templateId: String = TemplateRegistry.templates.first().id,
+    /** Logo option id from BrandRegistry.logos. Auto-set from EXIF detection, user-overridable. */
+    val logoId: String = BrandRegistry.defaultLogoForBrand(BrandRegistry.UNKNOWN).id,
+    /** True after the user picks a logo manually — detection will not overwrite it again. */
+    val logoManuallyChosen: Boolean = false,
+    /** Optional user-imported logo image; when set it replaces the typographic wordmark. */
+    val customLogoUri: Uri? = null,
+    val socialFit: SocialFit = SocialFit.ORIGINAL,
+    // Editable EXIF overrides ("" = use EXIF value)
+    val apertureText: String = "",
+    val shutterText: String = "",
+    val isoText: String = "",
+    val focalText: String = "",
+    val showTime: Boolean = true,
+    /** "2026.11.28 15:48" override; "" = EXIF. */
+    val dateTimeText: String = "",
+    val locationName: String = "",
+    val latitudeText: String = "",
+    val longitudeText: String = "",
+    /** Signature without the © — rendered as "© sajjid.onstreet". */
+    val signature: String = "sajjid.onstreet",
+    val magazineTitle: String = "GOLDEN",
+    val font: FontChoice = FontChoice.MISANS,
+    val filter: FilterChoice = FilterChoice.NONE,
+) {
+    val template get() = TemplateRegistry.byId(templateId)
+    val logo get() = BrandRegistry.logo(logoId)
+
+    /** Meta with editor overrides applied — this is what templates render. */
+    fun effectiveMeta(): PhotoMeta {
+        val base = meta
+        return base.copy(
+            aperture = apertureText.toDoubleOrNull() ?: base.aperture,
+            shutterSeconds = shutterText.takeIf { it.isNotBlank() }
+                ?.let { PhotoMeta.parseShutter(it) } ?: base.shutterSeconds,
+            iso = isoText.toIntOrNull() ?: base.iso,
+            focalLength35mm = focalText.toIntOrNull() ?: base.focalLength35mm,
+            focalLengthMm = if (focalText.isNotBlank()) focalText.toDoubleOrNull() ?: base.focalLengthMm else base.focalLengthMm,
+            dateTimeDisplay = dateTimeText.ifBlank { base.dateTimeDisplay },
+            dateDisplay = dateDisplayFrom(dateTimeText).ifBlank { base.dateDisplay },
+            latitude = latitudeText.toDoubleOrNull() ?: base.latitude,
+            longitude = longitudeText.toDoubleOrNull() ?: base.longitude,
+        )
+    }
+
+    /** Canvas width/height for the chosen Social fit. */
+    fun canvasAspect(photoAspect: Float): Float = socialFit.ratio ?: photoAspect
+
+    companion object {
+        /** "2026.11.28 15:48" -> "28.11.2026" (best effort). */
+        fun dateDisplayFrom(dateTime: String): String {
+            val t = dateTime.trim()
+            if (t.length < 10) return ""
+            val datePart = t.take(10)
+            val parts = datePart.split(".", "-", "/")
+            if (parts.size != 3) return ""
+            val (y, m, d) = parts
+            if (y.length != 4) return ""
+            return "$d.$m.$y"
+        }
+    }
+}

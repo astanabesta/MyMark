@@ -1,0 +1,24 @@
+# Built files
+.gradle/
+build/
+*/build/
+
+# Local configuration
+local.properties
+*.iml
+.idea/
+.externalNativeBuild/
+.cxx/
+
+# Signing — NEVER commit keystores or passwords
+*.jks
+*.keystore
+keystore.properties
+keystore/
+
+# OS / editor
+.DS_Store
+*.swp
+
+# Captures
+captures/
