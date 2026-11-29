@@ -171,7 +171,6 @@ data class WatermarkTemplate(
     /** Accent colour for this template's own details (title, labels, calendar block…). */
     val accentArgb: Long = 0xFFE30613,
     val photoCorner: Float = 0f,
-    val isProStyle: Boolean = false,
 )
 
 private fun t(
@@ -179,8 +178,8 @@ private fun t(
     family: TemplateFamily, layout: TemplateLayout,
     bg: Long, fg: Long, muted: Long,
     photo: FractionRect, panel: FractionRect? = null, panelArgb: Long = 0L,
-    accent: Long = 0xFFE30613, corner: Float = 0f, pro: Boolean = false,
-) = WatermarkTemplate(id, name, tagline, family, layout, bg, fg, muted, photo, panel, panelArgb, accent, corner, pro)
+    accent: Long = 0xFFE30613, corner: Float = 0f,
+) = WatermarkTemplate(id, name, tagline, family, layout, bg, fg, muted, photo, panel, panelArgb, accent, corner)
 
 /**
  * All 37 templates from the inspo audit, in first-appearance order.
@@ -197,11 +196,11 @@ object TemplateRegistry {
         t("emerald_h_split", "Emerald H Split", "Green bar · H mark · device + specs",
             TemplateFamily.EMERALD_BOTTOM, TemplateLayout.EMERALD_H_SPLIT,
             0xFF0B6B4A, 0xFFFFFFFF, 0xFFCDE8DA,
-            FractionRect(0f, 0f, 1f, 0.845f), FractionRect(0f, 0.845f, 1f, 1f), 0xFF0B6B4A, accent = 0xFFFFFFFF, pro = true),
+            FractionRect(0f, 0f, 1f, 0.845f), FractionRect(0f, 0.845f, 1f, 1f), 0xFF0B6B4A, accent = 0xFFFFFFFF),
         t("emerald_framed_stack", "Emerald Framed", "Green frame · stacked device/specs/date",
             TemplateFamily.EMERALD_BOTTOM, TemplateLayout.EMERALD_FRAMED,
             0xFF0B6B4A, 0xFFFFFFFF, 0xFFCDE8DA,
-            FractionRect(0.028f, 0.025f, 0.972f, 0.775f), FractionRect(0.028f, 0.775f, 0.972f, 0.975f), accent = 0xFFFFFFFF, pro = true),
+            FractionRect(0.028f, 0.025f, 0.972f, 0.775f), FractionRect(0.028f, 0.775f, 0.972f, 0.975f), accent = 0xFFFFFFFF),
         t("leica_q2_split", "Leica Split Bar", "Device+by left · dot center · specs right",
             TemplateFamily.SPLIT_BOTTOM, TemplateLayout.LEICA_SPLIT,
             0xFFFFFFFF, 0xFF161616, 0xFF6B6B6B,
@@ -225,11 +224,11 @@ object TemplateRegistry {
         t("oppo_side_gradient", "Oppo Side Gradient", "Olive side rail · H · author",
             TemplateFamily.GRADIENT_SIDE, TemplateLayout.OPPO_SIDE,
             0xFF5A6248, 0xFFFFFFFF, 0xFFE4E8D8,
-            FractionRect(0.025f, 0.025f, 0.685f, 0.975f), FractionRect(0.685f, 0f, 1f, 1f), accent = 0xFFFFFFFF, pro = true),
+            FractionRect(0.025f, 0.025f, 0.685f, 0.975f), FractionRect(0.685f, 0f, 1f, 1f), accent = 0xFFFFFFFF),
         t("sony_side_pills", "Sony Side Pills", "White side rail · vertical spec pills · α",
             TemplateFamily.SIDE_PANEL_PILLS, TemplateLayout.SONY_SIDE_PILLS,
             0xFFFFFFFF, 0xFF161616, 0xFF8A8A8A,
-            FractionRect(0.025f, 0.03f, 0.675f, 0.97f), FractionRect(0.675f, 0f, 1f, 1f), accent = 0xFF161616, pro = true),
+            FractionRect(0.025f, 0.03f, 0.675f, 0.97f), FractionRect(0.675f, 0f, 1f, 1f), accent = 0xFF161616),
         t("canon_pill_bottom", "Canon Pill Bottom", "Device+logo · shutter/ISO/mm/f pills",
             TemplateFamily.PILL_BOTTOM, TemplateLayout.CANON_PILLS,
             0xFFFFFFFF, 0xFF161616, 0xFF8A8A8A,
@@ -245,7 +244,7 @@ object TemplateRegistry {
         t("canon_gradient_side", "Canon Gradient Side", "Logo top on rail · unit-in-pill values",
             TemplateFamily.GRADIENT_SIDE, TemplateLayout.CANON_GRADIENT_SIDE,
             0xFF7A6A2F, 0xFFFFFFFF, 0xFFFFEFC2,
-            FractionRect(0.02f, 0.03f, 0.79f, 0.97f), FractionRect(0.79f, 0f, 1f, 1f), accent = 0xFFFF2A2A, pro = true),
+            FractionRect(0.02f, 0.03f, 0.79f, 0.97f), FractionRect(0.79f, 0f, 1f, 1f), accent = 0xFFFF2A2A),
         t("leica_dot_xiaomi_split", "Leica Dot Split", "Dot left · big focal · by/date right",
             TemplateFamily.SPLIT_BOTTOM, TemplateLayout.LEICA_DOT_SPLIT,
             0xFFFFFFFF, 0xFF161616, 0xFF6B6B6B,
@@ -253,7 +252,7 @@ object TemplateRegistry {
         t("iphone_frosted_card", "iPhone Frosted Card", "Floating card on blurred photo · oval specs",
             TemplateFamily.BLURRED_CANVAS, TemplateLayout.IPHONE_FROSTED,
             0xFF8A7A68, 0xFFFFFFFF, 0xFFF0E8DC,
-            FractionRect(0.055f, 0.045f, 0.945f, 0.76f), FractionRect(0f, 0.76f, 1f, 1f), accent = 0xFFFFFFFF, corner = 0.025f, pro = true),
+            FractionRect(0.055f, 0.045f, 0.945f, 0.76f), FractionRect(0f, 0.76f, 1f, 1f), accent = 0xFFFFFFFF, corner = 0.025f),
         t("dji_top_location", "DJI Top + Location", "Logo top-center · location/specs bottom",
             TemplateFamily.FULL_BLEED_OVERLAY, TemplateLayout.DJI_TOP,
             0xFFFFFFFF, 0xFFFFFFFF, 0xFFE8E8E8,
@@ -277,7 +276,7 @@ object TemplateRegistry {
         t("location_ticket", "Location Ticket", "Perforated stub · location · barcode",
             TemplateFamily.LOCATION_TICKET, TemplateLayout.LOCATION_TICKET,
             0xFF10385C, 0xFF161616, 0xFF5B7186,
-            FractionRect(0.055f, 0.045f, 0.945f, 0.705f), FractionRect(0.055f, 0.705f, 0.945f, 0.955f), 0xFFF2F6F9, accent = 0xFF10385C, corner = 0.012f, pro = true),
+            FractionRect(0.055f, 0.045f, 0.945f, 0.705f), FractionRect(0.055f, 0.705f, 0.945f, 0.955f), 0xFFF2F6F9, accent = 0xFF10385C, corner = 0.012f),
         t("film_strip_fujifilm", "Film Strip", "Sprockets · device center in strip",
             TemplateFamily.FILM_STRIP, TemplateLayout.FILM_STRIP,
             0xFF050505, 0xFFF5EFE0, 0xFF9A927F,

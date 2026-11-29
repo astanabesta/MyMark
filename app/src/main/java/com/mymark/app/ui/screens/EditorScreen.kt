@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -327,6 +328,7 @@ private fun RoundIconButton(onClick: () -> Unit, content: @Composable () -> Unit
 
 @Composable
 private fun TemplatePanel(state: EditorState, viewModel: EditorViewModel) {
+    Column {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(TemplateRegistry.templates, key = { it.id }) { template ->
             val selected = template.id == state.templateId
@@ -349,6 +351,57 @@ private fun TemplatePanel(state: EditorState, viewModel: EditorViewModel) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(template.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    BackgroundSwatches(state, viewModel)
+    }
+}
+
+/** Background colour for the watermark canvas: Auto = the template's own. */
+@Composable
+private fun BackgroundSwatches(state: EditorState, viewModel: EditorViewModel) {
+    val options: List<Pair<String, Long?>> = listOf(
+        "Auto" to null,
+        "Black" to 0xFF000000,
+        "Charcoal" to 0xFF232326,
+        "White" to 0xFFFFFFFF,
+        "Cream" to 0xFFF3EDE2,
+        "Sand" to 0xFFC9A86A,
+        "Emerald" to 0xFF0B6B4A,
+        "Navy" to 0xFF10385C,
+        "Burgundy" to 0xFF6E1423,
+    )
+    Column {
+        Text("Background", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(options, key = { it.first }) { (label, argb) ->
+                val selected = state.backgroundArgb == argb
+                val borderColor by animateColorAsState(
+                    if (selected) MyMarkGold else Color(0xFF4A4438), MyMarkMotion.fluid(), label = "bgBorder"
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (argb == null) {
+                                    Modifier.background(
+                                        Brush.linearGradient(listOf(Color.White, Color.Black))
+                                    )
+                                } else {
+                                    Modifier.background(Color(argb))
+                                }
+                            )
+                            .border(if (selected) 2.dp else 1.dp, borderColor, CircleShape)
+                            .fluidClickable { viewModel.update { it.copy(backgroundArgb = argb) } }
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, color = if (selected) MyMarkGold else Color(0xFFA79E8E), fontSize = 9.sp, maxLines = 1)
+                }
             }
         }
     }
@@ -504,6 +557,14 @@ private fun EditorTextField(
 @Composable
 private fun ParameterPanel(state: EditorState, viewModel: EditorViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        EditorTextField(
+            "Device / model name", state.deviceNameText,
+            { v -> viewModel.update { it.copy(deviceNameText = v) } }, Modifier.fillMaxWidth()
+        )
+        Text(
+            "From photo: ${state.meta.deviceName} — type to change it, clear to restore.",
+            color = Color(0xFFA79E8E), fontSize = 12.sp
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EditorTextField("Aperture (f-number)", state.apertureText, { v -> viewModel.update { it.copy(apertureText = v) } }, Modifier.weight(1f))
             EditorTextField("Shutter (0.01 or 1/100)", state.shutterText, { v -> viewModel.update { it.copy(shutterText = v) } }, Modifier.weight(1f))

@@ -1,6 +1,5 @@
 package com.mymark.app.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -43,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -66,41 +63,25 @@ import com.mymark.app.ui.theme.fluidClickable
 /** Templates that span the whole gallery width in the reference Home. */
 private val FULL_SPAN_IDS = setOf("canon_gradient_side", "aurora_split_footer")
 
-/** Cards carrying the little crown badge in the reference Home. */
-private val HOME_PRO_IDS = setOf(
-    "samsung_blue_rounded", "huawei_dark_gradient", "hasselblad_top_white",
-    "oppo_side_gradient", "sony_side_pills", "canon_pill_bottom",
-    "dji_fullbleed_center", "canon_gradient_side", "iphone_frosted_card",
-    "polaroid_calendar", "sony_black_letterbox", "magazine_bloom",
-    "location_ticket", "film_strip_fujifilm", "leica_dot_portrait",
-    "blur_center_leica", "canon_dark_quote", "fujifilm_side_info",
-    "nikon_shadow_card", "leica_q2_frosted", "fujifilm_photoby_overlay",
-    "lumix_rounded_white", "metacam_giant_overlay", "metacam_quote_poster",
-    "aurora_split_footer",
-)
-
 private data class HomeCard(
     val template: WatermarkTemplate,
     val aspect: Float,
     val demoState: EditorState,
-    val showPro: Boolean,
 )
 
 /**
  * Home — rebuilt from the reference screenshots (21:31:54 top state and the
  * 21:32 scroll positions):
  *
- *  - a collapsing header: serif wordmark + metallic PRO pill at rest; on
- *    scroll the wordmark fades away and the Grid / PRO pills float over the
- *    gallery,
+ *  - a collapsing header: serif wordmark at rest; on scroll the wordmark
+ *    fades away and the Grid pill floats over the gallery,
  *  - NO "Add a photo" hero and NO labels under cards — adding a photo lives
  *    on the bottom bar's Photos tab,
  *  - the gallery is a justified mosaic: templates are grouped into rows of
  *    (usually) two that share one height, widths allocated by each card's
  *    aspect, with a couple of featured full-width cards,
  *  - every card is the template itself, full-bleed with square corners and
- *    a 4dp black gutter, carrying the reference's pin (top-left) and crown
- *    (top-right, PRO) overlays,
+ *    a 4dp black gutter, carrying the reference's pin overlay (top-left),
  *  - the list ends with the ghosted "More templates coming soon" line.
  */
 @Composable
@@ -117,7 +98,6 @@ fun HomeScreen(
                 template = template,
                 aspect = homeAspect(template),
                 demoState = homeDemoState(editorState, template, index),
-                showPro = template.id in HOME_PRO_IDS,
             )
         }
     }
@@ -178,7 +158,6 @@ private fun HomeHeader(
     onGridColumnsChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val wordmarkShiftX = with(density) { (-14).dp.toPx() }
     val wordmarkShiftY = with(density) { (-5).dp.toPx() }
@@ -207,34 +186,8 @@ private fun HomeHeader(
                 }
         )
 
-        // Metallic PRO pill — pinned top-right in both header states.
-        Row(
-            Modifier
-                .align(Alignment.TopEnd)
-                .clip(RoundedCornerShape(50))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFB9892E), Color(0xFFF0D089), Color(0xFFC9973F))
-                    )
-                )
-                .fluidClickable {
-                    Toast.makeText(context, "Every template is included in MyMark", Toast.LENGTH_SHORT).show()
-                }
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Filled.WorkspacePremium,
-                contentDescription = "Pro",
-                tint = Color.Black,
-                modifier = Modifier.size(19.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("PRO", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        }
-
-        // Layout pill — sits under the wordmark at rest, glides up beside
-        // PRO as the header collapses.
+        // Layout pill — sits under the wordmark at rest, glides up as the
+        // header collapses.
         Box(
             Modifier
                 .align(Alignment.TopStart)
@@ -326,25 +279,6 @@ private fun HomeTemplateCard(
                 .fluidClickable { pinned = !pinned }
         )
 
-        // Crown badge on PRO templates, top-right in the reference.
-        if (card.showPro) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(7.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.42f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Filled.WorkspacePremium,
-                    contentDescription = "Pro template",
-                    tint = MyMarkGold,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
     }
 }
 

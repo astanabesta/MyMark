@@ -4,6 +4,7 @@ import android.net.Uri
 import com.mymark.app.data.brand.BrandRegistry
 import com.mymark.app.data.brand.PhotoMeta
 import com.mymark.app.data.template.TemplateRegistry
+import com.mymark.app.data.template.WatermarkTemplate
 
 enum class SocialFit(val label: String, val ratio: Float?) {
     ORIGINAL("Original", null),
@@ -61,6 +62,10 @@ data class EditorState(
     val isoText: String = "",
     val focalText: String = "",
     val showTime: Boolean = true,
+    /** Device/model name override ("" = use the detected EXIF name). */
+    val deviceNameText: String = "",
+    /** Background colour override as ARGB (null = the template's own). */
+    val backgroundArgb: Long? = null,
     /** "2026.11.28 15:48" override; "" = EXIF. */
     val dateTimeText: String = "",
     val locationName: String = "",
@@ -81,13 +86,34 @@ data class EditorState(
     val cropOffsetY: Float = 0f,
     val cropZoom: Float = 1f,
 ) {
-    val template get() = TemplateRegistry.byId(templateId)
+    /**
+     * The chosen template, with the user's background colour applied when
+     * set: the canvas/panel take the colour and the text colours are
+     * re-derived from its luminance so the watermark stays readable.
+     * Every renderer (preview + exporter) reads colours through here.
+     */
+    val template: WatermarkTemplate
+        get() {
+            val base = TemplateRegistry.byId(templateId)
+            val bg = backgroundArgb ?: return base
+            val r = ((bg shr 16) and 0xFF).toFloat() / 255f
+            val g = ((bg shr 8) and 0xFF).toFloat() / 255f
+            val b = (bg and 0xFF).toFloat() / 255f
+            val dark = (0.2126f * r + 0.7152f * g + 0.0722f * b) < 0.45f
+            return base.copy(
+                bgArgb = bg,
+                panelArgb = if (base.panelArgb != 0L) bg else base.panelArgb,
+                fgArgb = if (dark) 0xFFFFFFFF else 0xFF141414,
+                mutedArgb = if (dark) 0xFFB9B9B9 else 0xFF666666,
+            )
+        }
     val logo get() = BrandRegistry.logo(logoId)
 
     /** Meta with editor overrides applied — this is what templates render. */
     fun effectiveMeta(): PhotoMeta {
         val base = meta
         return base.copy(
+            deviceName = deviceNameText.ifBlank { base.deviceName },
             aperture = apertureText.toDoubleOrNull() ?: base.aperture,
             shutterSeconds = shutterText.takeIf { it.isNotBlank() }
                 ?.let { PhotoMeta.parseShutter(it) } ?: base.shutterSeconds,
