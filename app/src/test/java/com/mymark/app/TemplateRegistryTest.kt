@@ -24,7 +24,7 @@ class TemplateRegistryTest {
     }
 
     @Test fun `catalogue covers the inspo families`() {
-        // 37 templates audited 1:1 from the MyMark inspo gallery
-        assertEquals(37, TemplateRegistry.templates.size)
+        // 38 templates audited 1:1 from the MyMark inspo gallery
+        assertEquals(38, TemplateRegistry.templates.size)
     }
 }

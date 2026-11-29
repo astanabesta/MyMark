@@ -23,6 +23,7 @@ import com.mymark.app.data.brand.WordmarkFont
 import com.mymark.app.data.brand.deviceModelOnly
 import com.mymark.app.data.brand.logoDrawableRes
 import com.mymark.app.data.template.TemplateFamily
+import com.mymark.app.data.template.TemplateLayout
 import com.mymark.app.data.template.adaptiveGeometry
 import com.mymark.app.data.template.WatermarkTemplate
 import com.mymark.app.editor.AppSettings
@@ -105,6 +106,12 @@ object WatermarkExporter {
                 drawBlurredBackground(canvas, source, canvasW, canvasH, state.filter)
             }
 
+            // Designer header goes UNDER the photo: the photo covers the
+            // giant word's lower half, like the reference.
+            if (template.family == TemplateFamily.DESIGNER) {
+                drawDesignerHeader(canvas, state, geometry, canvasW, canvasH)
+            }
+
             // --- Photo ---
             val pr = geometry.photoRect
             val photoRect = RectF(
@@ -113,7 +120,8 @@ object WatermarkExporter {
             )
             drawPhotoCropped(
                 canvas, source, photoRect, template.photoCorner * canvasW, state.filter,
-                state.cropOffsetX, state.cropOffsetY, state.cropZoom
+                state.cropOffsetX, state.cropOffsetY, state.cropZoom,
+                topOnlyCorner = template.layout == TemplateLayout.LOCATION_TICKET
             )
 
             // --- Magazine header + title ---
@@ -174,7 +182,11 @@ object WatermarkExporter {
                         drawCentered(canvas, state, panel, canvasW, meta.specsLine())
 
                     TemplateFamily.BLURRED_CANVAS ->
-                        drawCentered(canvas, state, panel, canvasW, meta.specsLine(), onPhoto = true)
+                        if (template.layout == TemplateLayout.IPHONE_FROSTED) {
+                            drawIPhonePanel(canvas, state, panel, canvasW)
+                        } else {
+                            drawCentered(canvas, state, panel, canvasW, meta.specsLine(), onPhoto = true)
+                        }
 
                     TemplateFamily.QUOTE_POSTER ->
                         drawCentered(canvas, state, panel, canvasW, meta.specsLine(), onPhoto = true)
@@ -297,6 +309,7 @@ object WatermarkExporter {
     private fun drawPhotoCropped(
         canvas: Canvas, photo: Bitmap, dest: RectF, cornerPx: Float, filter: FilterChoice,
         offsetX: Float = 0f, offsetY: Float = 0f, zoom: Float = 1f,
+        topOnlyCorner: Boolean = false,
     ) {
         val destAspect = dest.width() / dest.height()
         val srcAspect = photo.width.toFloat() / photo.height
@@ -318,7 +331,17 @@ object WatermarkExporter {
         filterColorMatrix(filter)?.let { paint.colorFilter = ColorMatrixColorFilter(it) }
 
         if (cornerPx > 0f) {
-            val path = Path().apply { addRoundRect(dest, cornerPx, cornerPx, Path.Direction.CW) }
+            val path = Path().apply {
+                if (topOnlyCorner) {
+                    addRoundRect(
+                        dest,
+                        floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f),
+                        Path.Direction.CW
+                    )
+                } else {
+                    addRoundRect(dest, cornerPx, cornerPx, Path.Direction.CW)
+                }
+            }
             canvas.save()
             canvas.clipPath(path)
             canvas.drawBitmap(photo, src, dest, paint)
@@ -609,20 +632,127 @@ object WatermarkExporter {
     private fun drawTicket(canvas: Canvas, state: EditorState, panel: RectF, w: Int) {
         val meta = state.effectiveMeta()
         val template = state.template
-        // dashed perforation along panel top
-        val dashPaint = Paint().apply { color = template.mutedArgb.toInt(); strokeWidth = w * 0.0015f }
+        // Perforation dashes on the photo/stub junction.
+        val dashPaint = Paint().apply { color = template.mutedArgb.toInt(); strokeWidth = w * 0.0022f }
         var x = panel.left
         while (x < panel.right) {
-            canvas.drawLine(x, panel.top, (x + w * 0.012f).coerceAtMost(panel.right), panel.top, dashPaint)
+            canvas.drawLine(x, panel.top, (x + w * 0.011f).coerceAtMost(panel.right), panel.top, dashPaint)
             x += w * 0.02f
         }
-        val loc = textPaint(state.font, w * 0.03f, template.fgArgb, bold = true)
-        canvas.drawText(state.locationName.ifBlank { "Unknown location" }, panel.left + w * 0.03f, panel.top + panel.height() * 0.34f, loc)
-        val dt = textPaint(state.font, w * 0.022f, template.mutedArgb)
-        canvas.drawText(meta.dateTimeDisplay, panel.left + w * 0.03f, panel.top + panel.height() * 0.52f, dt)
-        val sp = textPaint(state.font, w * 0.022f, template.fgArgb)
-        canvas.drawText(meta.specsLine(), panel.left + w * 0.03f, panel.top + panel.height() * 0.8f, sp)
-        drawBarcode(canvas, RectF(panel.right - w * 0.25f, panel.top + panel.height() * 0.62f, panel.right - w * 0.03f, panel.top + panel.height() * 0.82f), template.fgArgb)
+        val name = textPaint(state.font, w * 0.030f, template.fgArgb, bold = true)
+        canvas.drawText(meta.deviceName, panel.left + w * 0.035f, panel.top + panel.height() * 0.30f, name)
+        val dt = textPaint(state.font, w * 0.020f, template.mutedArgb)
+        canvas.drawText(meta.dateTimeDisplay, panel.left + w * 0.035f, panel.top + panel.height() * 0.44f, dt)
+        val sp = textPaint(state.font, w * 0.020f, template.fgArgb)
+        canvas.drawText(meta.specsLine(), panel.left + w * 0.035f, panel.top + panel.height() * 0.78f, sp)
+        drawBarcode(
+            canvas,
+            RectF(panel.left + w * 0.035f, panel.top + panel.height() * 0.83f, panel.left + w * 0.255f, panel.top + panel.height() * 0.945f),
+            template.fgArgb
+        )
+        // Notches: canvas-coloured semicircles cut into the perforation
+        // sides and the stub's bottom corners.
+        val notch = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = template.bgArgb.toInt() }
+        val r = w * 0.020f
+        canvas.drawCircle(panel.left, panel.top, r, notch)
+        canvas.drawCircle(panel.right, panel.top, r, notch)
+        canvas.drawCircle(panel.left, panel.bottom, r, notch)
+        canvas.drawCircle(panel.right, panel.bottom, r, notch)
+    }
+
+    /** Designer header: sparkles, SHOT ON / LENS / DATE columns, giant word. */
+    private fun drawDesignerHeader(
+        canvas: Canvas, state: EditorState,
+        geometry: com.mymark.app.data.template.AdaptiveGeometry, w: Int, h: Int,
+    ) {
+        val meta = state.effectiveMeta()
+        val template = state.template
+        val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = template.fgArgb.toInt() }
+        fun sparkle(cx: Float, cy: Float, r: Float) {
+            val k = r * 0.20f
+            val path = Path().apply {
+                moveTo(cx, cy - r); lineTo(cx + k, cy - k); lineTo(cx + r, cy); lineTo(cx + k, cy + k)
+                lineTo(cx, cy + r); lineTo(cx - k, cy + k); lineTo(cx - r, cy); lineTo(cx - k, cy - k)
+                close()
+            }
+            canvas.drawPath(path, fg)
+        }
+        sparkle(w * 0.055f, w * 0.042f, w * 0.0275f)
+        sparkle(w * 0.945f, w * 0.042f, w * 0.0275f)
+
+        val colW = w / 3f
+        fun col(index: Int, label: String, value: String) {
+            val cx = colW * index + colW / 2f
+            val lp = textPaint(state.font, w * 0.019f, template.fgArgb, bold = true)
+            lp.textAlign = Paint.Align.CENTER
+            canvas.drawText(label, cx, w * 0.118f, lp)
+            val vp = textPaint(state.font, w * 0.020f, template.fgArgb)
+            vp.textAlign = Paint.Align.CENTER
+            canvas.drawText(value.uppercase(), cx, w * 0.152f, vp)
+        }
+        col(0, "SHOT ON", meta.deviceName)
+        col(
+            1, "LENS",
+            listOfNotNull(
+                meta.apertureDisplay().takeIf { it.isNotBlank() },
+                meta.focalDisplayMm?.let { "${it}mm" },
+                meta.iso?.let { "ISO$it" },
+            ).joinToString(" | ")
+        )
+        col(2, "DATE", meta.dateLongDisplay())
+
+        // Giant word behind the photo's top edge.
+        val word = state.designerText.ifBlank { "Metacam" }
+        val paint = textPaint(state.font, 100f, template.fgArgb, bold = true)
+        val scale = (w * 0.92f) / paint.measureText(word).coerceAtLeast(1f)
+        paint.textSize = (100f * scale).coerceAtMost(w * 0.22f)
+        val photoTop = geometry.photoRect.top * h
+        canvas.drawText(word, w * 0.028f, photoTop + paint.textSize * 0.30f, paint)
+    }
+
+    /** iPhone frosted panel: logo + device row and the outlined spec pill. */
+    private fun drawIPhonePanel(canvas: Canvas, state: EditorState, panel: RectF, w: Int) {
+        val meta = state.effectiveMeta()
+        val cy = panel.top + panel.height() * 0.30f
+        val namePaint = textPaint(state.font, w * 0.032f, 0xFFFFFFFFL, bold = true)
+        val nameW = namePaint.measureText(meta.deviceName)
+        val logoBmp = realLogoBitmap(state)
+        val logoH = w * 0.040f
+        val logoW = if (logoBmp != null) logoH * logoBmp.width / logoBmp.height.coerceAtLeast(1) else 0f
+        val gap = if (logoBmp != null) w * 0.012f else 0f
+        val totalW = logoW + gap + nameW
+        var x = panel.centerX() - totalW / 2f
+        if (logoBmp != null) {
+            drawLogo(canvas, null, state, x + logoW / 2f, cy, logoH, onDark = true)
+            x += logoW + gap
+        }
+        canvas.drawText(meta.deviceName, x, cy + w * 0.011f, namePaint)
+
+        val segments = listOfNotNull(
+            meta.focalDisplayMm?.let { "${it}mm" },
+            meta.apertureDisplay().takeIf { it.isNotBlank() },
+            meta.shutterDisplay().takeIf { it.isNotBlank() },
+            meta.iso?.let { "ISO$it" },
+        )
+        if (segments.isNotEmpty()) {
+            val specPaint = textPaint(state.font, w * 0.024f, 0xFFFFFFFFL)
+            val text = segments.joinToString("   |   ")
+            val textW = specPaint.measureText(text)
+            val pillH = w * 0.052f
+            val pillTop = cy + w * 0.038f
+            val rect = RectF(
+                panel.centerX() - textW / 2f - w * 0.035f, pillTop,
+                panel.centerX() + textW / 2f + w * 0.035f, pillTop + pillH
+            )
+            val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = w * 0.0012f
+                color = 0xBFFFFFFF.toInt()
+            }
+            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, stroke)
+            specPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(text, panel.centerX(), pillTop + pillH * 0.68f, specPaint)
+        }
     }
 
     private fun drawBarcode(canvas: Canvas, rect: RectF, argb: Long) {

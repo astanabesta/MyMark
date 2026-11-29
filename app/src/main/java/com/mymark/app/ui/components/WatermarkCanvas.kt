@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -217,8 +218,14 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
 
         // Blurred-photo canvases (iPhone frosted card, Leica blur center)
         if (layout == TemplateLayout.IPHONE_FROSTED || layout == TemplateLayout.BLUR_CENTER) {
-            PhotoContent(state, canvasBox.blur(24.dp), framed = false, previewRes = previewRes)
-            Box(canvasBox.background(Color.Black.copy(alpha = 0.08f)))
+            PhotoContent(state, canvasBox.blur(32.dp), framed = false, previewRes = previewRes)
+            Box(
+                canvasBox.background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.38f))
+                    )
+                )
+            )
         }
         // Mini inset polaroid backing behind photo
         if (layout == TemplateLayout.MINI_INSET && panelRect != null) {
@@ -237,9 +244,34 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
         if (template.family.name == "MAGAZINE" && panelRect != null) {
             MagazineHeader(state, fg, muted, fontFamily, w, modifier = rectBox(panelRect))
         }
+        if (layout == TemplateLayout.DESIGNER && panelRect != null) {
+            DesignerHeader(state, fg, fontFamily, w, modifier = rectBox(panelRect))
+        }
 
         // Photo
-        Box(rectBox(photoRect).clip(RoundedCornerShape(w * template.photoCorner))) {
+        val photoShape = if (layout == TemplateLayout.LOCATION_TICKET) {
+            RoundedCornerShape(topStart = w * template.photoCorner, topEnd = w * template.photoCorner)
+        } else {
+            RoundedCornerShape(w * template.photoCorner)
+        }
+        Box(
+            rectBox(photoRect)
+                .then(
+                    if (layout == TemplateLayout.IPHONE_FROSTED) {
+                        Modifier.shadow(w * 0.035f, photoShape, clip = false)
+                    } else {
+                        Modifier
+                    }
+                )
+                .clip(photoShape)
+                .then(
+                    if (layout == TemplateLayout.IPHONE_FROSTED) {
+                        Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), photoShape)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
             PhotoContent(state, Modifier.fillMaxSize(), previewRes = previewRes)
             // On-photo overlays
             when (layout) {
@@ -301,7 +333,7 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
 
         // Panel / footer / rail
         val panel = panelRect
-        if (panel != null && template.family.name != "MAGAZINE") {
+        if (panel != null && template.family.name != "MAGAZINE" && template.family.name != "DESIGNER") {
             val effectivePanel = if (layout == TemplateLayout.MINI_INSET)
                 FractionRect(panel.left, photoRect.bottom, panel.right, panel.bottom) else panel
             val panelBg = when (layout) {
@@ -351,8 +383,28 @@ fun WatermarkCanvas(state: EditorState, modifier: Modifier = Modifier) {
                     TemplateLayout.MINI_INSET -> CenteredBar(state, meta.specsLine(), signatureLine, fg, muted, fontFamily, w, compact = true)
                     TemplateLayout.AURORA_SPLIT -> AuroraBar(state, fontFamily, w)
                     TemplateLayout.DJI_TOP, TemplateLayout.VINTAGE_CREAM,
-                    TemplateLayout.MAGAZINE_GOLDEN, TemplateLayout.MAGAZINE_BLOOM -> Unit
+                    TemplateLayout.MAGAZINE_GOLDEN, TemplateLayout.MAGAZINE_BLOOM,
+                    TemplateLayout.DESIGNER -> Unit
                 }
+            }
+        }
+
+        // Ticket notches: semicircles of canvas colour cut into the
+        // perforation sides and the stub's bottom corners.
+        if (layout == TemplateLayout.LOCATION_TICKET && panel != null) {
+            val notchR = w * 0.020f
+            val bgc = Color(template.bgArgb)
+            listOf(
+                (panel.left to panel.top), (panel.right to panel.top),
+                (panel.left to panel.bottom), (panel.right to panel.bottom),
+            ).forEach { (fx, fy) ->
+                Box(
+                    Modifier
+                        .offset(x = ox + w * fx - notchR, y = oy + h * fy - notchR)
+                        .size(notchR * 2)
+                        .clip(CircleShape)
+                        .background(bgc)
+                )
             }
         }
     }
@@ -746,21 +798,34 @@ private fun PolaroidBar(state: EditorState, fg: Color, muted: Color, accent: Col
 private fun TicketBar(state: EditorState, fg: Color, muted: Color, fontFamily: FontFamily, w: Dp) {
     val meta = state.effectiveMeta()
     Column(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-            val dash = size.width / 36f; var x = 0f
-            while (x < size.width) { drawLine(muted, Offset(x, 1f), Offset(x + dash * 0.55f, 1f), strokeWidth = 2f); x += dash }
-        }
-        Spacer(Modifier.height(w * 0.018f))
-        AnimatedWatermarkText(text = state.locationName.ifBlank { "Rio de Janeiro, Brasil" }, style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.029f).sp), color = fg)
-        Text(meta.dateTimeDisplay, style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.021f).sp), color = muted)
-        Spacer(Modifier.height(w * 0.012f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(meta.specsLine(), style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.021f).sp), color = fg)
-                Barcode(Modifier.width(w * 0.22f).height(w * 0.035f), fg)
-                Text(state.signature, style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.017f).sp), color = muted)
+        // Perforation dashes on the photo/stub junction.
+        Canvas(Modifier.fillMaxWidth().height(3.dp)) {
+            val dash = size.width / 30f
+            var x = 0f
+            while (x < size.width) {
+                drawLine(muted, Offset(x, 1.5f), Offset(x + dash * 0.55f, 1.5f), strokeWidth = 3f)
+                x += dash
             }
         }
+        Spacer(Modifier.height(w * 0.022f))
+        AnimatedWatermarkText(
+            text = meta.deviceName,
+            style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.030f).sp),
+            color = fg
+        )
+        Text(
+            meta.dateTimeDisplay,
+            style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.020f).sp),
+            color = muted
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            meta.specsLine(),
+            style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.020f).sp),
+            color = fg
+        )
+        Spacer(Modifier.height(w * 0.008f))
+        Barcode(Modifier.width(w * 0.22f).height(w * 0.035f), fg)
     }
 }
 
@@ -788,6 +853,86 @@ private fun MagazineHeader(state: EditorState, fg: Color, muted: Color, fontFami
         }
         Text("+", style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.035f).sp), color = fg, modifier = Modifier.align(Alignment.TopStart).padding(start = w * 0.012f))
         Text("+", style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.035f).sp), color = fg, modifier = Modifier.align(Alignment.TopEnd).padding(end = w * 0.012f))
+    }
+}
+
+@Composable
+private fun Sparkle(modifier: Modifier, color: Color) {
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension / 2f
+        val k = r * 0.20f
+        val path = Path().apply {
+            moveTo(cx, cy - r); lineTo(cx + k, cy - k); lineTo(cx + r, cy); lineTo(cx + k, cy + k)
+            lineTo(cx, cy + r); lineTo(cx - k, cy + k); lineTo(cx - r, cy); lineTo(cx - k, cy - k)
+            close()
+        }
+        drawPath(path, color)
+    }
+}
+
+@Composable
+private fun DesignerCol(label: String, value: String, fg: Color, fontFamily: FontFamily, w: Dp, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            label,
+            style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Bold, fontSize = (w.value * 0.019f).sp, letterSpacing = (w.value * 0.003f).sp),
+            color = fg, textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(w * 0.006f))
+        Text(
+            value.uppercase(),
+            style = TextStyle(fontFamily = fontFamily, fontSize = (w.value * 0.020f).sp),
+            color = fg, textAlign = TextAlign.Center, maxLines = 1
+        )
+    }
+}
+
+/**
+ * Designer header (cream templates): sparkles in the top corners, the
+ * centred SHOT ON / LENS / DATE columns, and the giant editable word
+ * anchored to the header's bottom edge — the photo is drawn after this
+ * and covers the word's lower half, exactly like the reference.
+ */
+@Composable
+private fun DesignerHeader(state: EditorState, fg: Color, fontFamily: FontFamily, w: Dp, modifier: Modifier = Modifier) {
+    val meta = state.effectiveMeta()
+    Box(modifier) {
+        Sparkle(
+            Modifier.align(Alignment.TopStart).padding(start = w * 0.028f, top = w * 0.014f).size(w * 0.055f),
+            fg
+        )
+        Sparkle(
+            Modifier.align(Alignment.TopEnd).padding(end = w * 0.028f, top = w * 0.014f).size(w * 0.055f),
+            fg
+        )
+        Row(
+            Modifier.align(Alignment.TopCenter).padding(top = w * 0.088f).fillMaxWidth()
+                .padding(horizontal = w * 0.015f)
+        ) {
+            DesignerCol("SHOT ON", meta.deviceName, fg, fontFamily, w, Modifier.weight(1f))
+            DesignerCol(
+                "LENS",
+                listOfNotNull(
+                    meta.apertureDisplay().takeIf { it.isNotBlank() },
+                    meta.focalDisplayMm?.let { "${it}mm" },
+                    meta.iso?.let { "ISO$it" },
+                ).joinToString(" | "),
+                fg, fontFamily, w, Modifier.weight(1f)
+            )
+            DesignerCol("DATE", meta.dateLongDisplay(), fg, fontFamily, w, Modifier.weight(1f))
+        }
+        val word = state.designerText.ifBlank { "Metacam" }
+        val wordSp = (w.value * (0.92f / (0.60f * word.length.coerceAtLeast(1))))
+            .coerceAtMost(w.value * 0.22f)
+        Text(
+            word,
+            style = TextStyle(fontFamily = fontFamily, fontWeight = FontWeight.Black, fontSize = wordSp.sp),
+            color = fg, maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomStart).offset(y = w * 0.055f)
+                .padding(start = w * 0.008f)
+        )
     }
 }
 

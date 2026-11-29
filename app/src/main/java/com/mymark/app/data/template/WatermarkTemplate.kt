@@ -133,6 +133,7 @@ private fun WatermarkTemplate.designAspect(): Float = when (layout) {
     TemplateLayout.CANON_GRADIENT_SIDE, TemplateLayout.FUJI_SIDE_INFO -> 0.95f
     TemplateLayout.DJI_TOP, TemplateLayout.DJI_FULLBLEED, TemplateLayout.FUJI_PHOTOBY_OVERLAY,
     TemplateLayout.GIANT_OVERLAY, TemplateLayout.QUOTE_POSTER, TemplateLayout.AURORA_SPLIT -> 1.0f
+    TemplateLayout.DESIGNER -> 0.70f
     else -> 0.85f
 }
 
@@ -141,6 +142,7 @@ enum class TemplateFamily {
     SIDE_PANEL_PILLS, SIDE_PANEL_INFO, FULL_BLEED_OVERLAY, MAGAZINE,
     FILM_STRIP, POLAROID_CALENDAR, LOCATION_TICKET, FROSTED_BOTTOM,
     GRADIENT_SIDE, MINI_INSET, TOP_HEADER, BLURRED_CANVAS, QUOTE_POSTER,
+    DESIGNER,
 }
 
 /** The exact layout of one audited template. See docs/TEMPLATE_AUDIT.md. */
@@ -154,6 +156,7 @@ enum class TemplateLayout {
     BLUR_CENTER, CANON_DARK_QUOTE, LEICA_TOP_HEADER, FUJI_SIDE_INFO,
     FUJI_BLACK_FOOTER, NIKON_SHADOW, LEICA_FROSTED, FUJI_PHOTOBY_OVERLAY,
     LUMIX_ROUNDED, GIANT_OVERLAY, QUOTE_POSTER, MINI_INSET, AURORA_SPLIT,
+    DESIGNER,
 }
 
 data class WatermarkTemplate(
@@ -273,10 +276,10 @@ object TemplateRegistry {
             TemplateFamily.MAGAZINE, TemplateLayout.MAGAZINE_BLOOM,
             0xFFF7F1DF, 0xFF161616, 0xFF6B6152,
             FractionRect(0.045f, 0.235f, 0.955f, 0.965f), FractionRect(0f, 0f, 1f, 0.235f), accent = 0xFF1450B4),
-        t("location_ticket", "Location Ticket", "Perforated stub · location · barcode",
+        t("location_ticket", "Location Ticket", "Grey ticket · perforated device stub · barcode",
             TemplateFamily.LOCATION_TICKET, TemplateLayout.LOCATION_TICKET,
-            0xFF10385C, 0xFF161616, 0xFF5B7186,
-            FractionRect(0.055f, 0.045f, 0.945f, 0.705f), FractionRect(0.055f, 0.705f, 0.945f, 0.955f), 0xFFF2F6F9, accent = 0xFF10385C, corner = 0.012f),
+            0xFF84817B, 0xFF161616, 0xFF7A7A7A,
+            FractionRect(0.05f, 0.035f, 0.95f, 0.68f), FractionRect(0.05f, 0.68f, 0.95f, 0.965f), 0xFFFFFFFF, accent = 0xFF161616, corner = 0.02f),
         t("film_strip_fujifilm", "Film Strip", "Sprockets · device center in strip",
             TemplateFamily.FILM_STRIP, TemplateLayout.FILM_STRIP,
             0xFF050505, 0xFFF5EFE0, 0xFF9A927F,
@@ -329,6 +332,10 @@ object TemplateRegistry {
             TemplateFamily.QUOTE_POSTER, TemplateLayout.QUOTE_POSTER,
             0xFF000000, 0xFFFFFFFF, 0xFFF0E2CC,
             FractionRect(0f, 0f, 1f, 1f), FractionRect(0f, 0.72f, 1f, 1f), accent = 0xFFFFFFFF),
+        t("designer_metacam", "Designer · Metacam", "Cream · sparkles · giant word behind photo",
+            TemplateFamily.DESIGNER, TemplateLayout.DESIGNER,
+            0xFFF6F1DE, 0xFF161616, 0xFF6B6152,
+            FractionRect(0.035f, 0.30f, 0.965f, 0.965f), FractionRect(0f, 0f, 1f, 0.30f), accent = 0xFF161616),
         t("mini_inset", "Mini Inset", "Sage canvas · small polaroid inset",
             TemplateFamily.MINI_INSET, TemplateLayout.MINI_INSET,
             0xFFDCE8DC, 0xFF161616, 0xFF6B6B6B,

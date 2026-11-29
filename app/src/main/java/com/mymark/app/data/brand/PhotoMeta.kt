@@ -43,6 +43,15 @@ data class PhotoMeta(
     fun shutterDisplay(): String = formatShutter(shutterSeconds)
 
     /** The classic watermark specs line: "6mm  f/1.7  1/100s  ISO193" (parts omitted when missing). */
+    /** "28.11.2026" -> "28 NOV 2026" (Designer header style). */
+    fun dateLongDisplay(): String {
+        val parts = dateDisplay.split(".", "-", "/")
+        if (parts.size != 3) return dateDisplay.uppercase()
+        val months = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+        val month = parts[1].toIntOrNull()?.let { months.getOrNull(it - 1) } ?: return dateDisplay.uppercase()
+        return "${parts[0]} $month ${parts[2]}"
+    }
+
     fun specsLine(): String = listOfNotNull(
         focalDisplayMm?.let { "${it}mm" },
         apertureDisplay().takeIf { it.isNotBlank() },

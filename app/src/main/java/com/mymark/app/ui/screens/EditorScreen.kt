@@ -640,10 +640,23 @@ private fun LocationPanel(state: EditorState, viewModel: EditorViewModel) {
 private fun TextPanel(state: EditorState, viewModel: EditorViewModel) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EditorTextField("Signature (shown as © …)", state.signature, { v -> viewModel.update { it.copy(signature = v) } }, Modifier.fillMaxWidth())
-        if (state.templateId.startsWith("magazine")) {
-            EditorTextField("Magazine title", state.magazineTitle, { v -> viewModel.update { it.copy(magazineTitle = v) } }, Modifier.fillMaxWidth())
-        } else {
-            Text("Switch to the Magazine template to edit its giant title.", color = Color(0xFFA79E8E), fontSize = 12.sp)
+        when {
+            state.templateId == "designer_metacam" -> {
+                EditorTextField(
+                    "Giant word (behind the photo)", state.designerText,
+                    { v -> viewModel.update { it.copy(designerText = v) } }, Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Shown huge behind the photo's top edge — your name or handle works well here.",
+                    color = Color(0xFFA79E8E), fontSize = 12.sp
+                )
+            }
+            state.templateId.startsWith("magazine") || state.template.layout == com.mymark.app.data.template.TemplateLayout.GIANT_OVERLAY -> {
+                EditorTextField("Magazine title", state.magazineTitle, { v -> viewModel.update { it.copy(magazineTitle = v) } }, Modifier.fillMaxWidth())
+            }
+            else -> {
+                Text("Switch to the Magazine or Designer template to edit its giant title.", color = Color(0xFFA79E8E), fontSize = 12.sp)
+            }
         }
     }
 }

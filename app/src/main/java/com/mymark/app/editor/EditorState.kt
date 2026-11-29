@@ -74,6 +74,8 @@ data class EditorState(
     /** Signature without the © — rendered as "© sajjid.onstreet". */
     val signature: String = "sajjid.onstreet",
     val magazineTitle: String = "GOLDEN",
+    /** Giant word on the Designer template, drawn behind the photo. */
+    val designerText: String = "Metacam",
     val font: FontChoice = FontChoice.MISANS,
     val filter: FilterChoice = FilterChoice.NONE,
     /**
