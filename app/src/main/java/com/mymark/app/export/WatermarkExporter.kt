@@ -178,6 +178,8 @@ object WatermarkExporter {
 
                     TemplateFamily.MAGAZINE -> Unit
 
+                    TemplateFamily.DESIGNER -> Unit // header drawn under the photo
+
                     TemplateFamily.TOP_HEADER ->
                         drawCentered(canvas, state, panel, canvasW, meta.specsLine())
 
