@@ -15,6 +15,27 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun latestTagIsParsedFromRedirectLocation() {
+        assertTrue(
+            AppUpdater.latestTagFromLocation(
+                "https://github.com/astanabesta/MyMark/releases/tag/v1.3.2"
+            ) == "v1.3.2"
+        )
+        assertTrue(
+            AppUpdater.latestTagFromLocation(
+                "https://api.github.com/repos/astanabesta/MyMark/releases/tags/v1.3.2"
+            ) == "v1.3.2"
+        )
+        assertTrue(
+            AppUpdater.latestTagFromLocation(
+                "https://github.com/astanabesta/MyMark/releases/tags/v2.0.0?src=app"
+            ) == "v2.0.0"
+        )
+        assertTrue(AppUpdater.latestTagFromLocation("https://github.com/astanabesta/MyMark/releases") == null)
+        assertTrue(AppUpdater.latestTagFromLocation(null) == null)
+    }
+
+    @Test
     fun sameOrOlderReleaseIsNotAnUpdate() {
         assertFalse(AppUpdater.isNewerVersion("1.1.0", "1.1.0"))
         assertFalse(AppUpdater.isNewerVersion("v1.1.0", "1.2.0"))

@@ -60,37 +60,95 @@ object AppUpdater {
         return false
     }
 
-    /** Latest release if it is newer than [currentVersion], else null. */
-    suspend fun fetchUpdate(currentVersion: String): UpdateInfo? = withContext(Dispatchers.IO) {
-        val conn = (URL(LATEST_URL).openConnection() as HttpURLConnection).apply {
+    /** Extracts "v1.3.2" from a …/releases/tag/v1.3.2 redirect location. */
+    fun latestTagFromLocation(location: String?): String? {
+        if (location.isNullOrBlank()) return null
+        // github.com uses /releases/tag/<tag>; the REST API uses /releases/tags/<tag>.
+        val start = listOf("/releases/tag/", "/releases/tags/")
+            .map { location.indexOf(it) to it.length }
+            .firstOrNull { it.first >= 0 } ?: return null
+        val tag = location.substring(start.first + start.second)
+            .substringBefore('/').substringBefore('?').substringBefore('#')
+            .trim()
+        return tag.ifBlank { null }
+    }
+
+    private fun openGet(url: String, followRedirects: Boolean): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = followRedirects
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "MyMark-Android")
             connectTimeout = 15000
             readTimeout = 15000
         }
+
+    /**
+     * The latest release Tag, read from the github.com "latest" redirect.
+     *
+     * This deliberately does NOT use api.github.com as the primary source:
+     * the unauthenticated REST API allows only 60 requests/hour per IP, and
+     * behind carrier NAT hundreds of phones share one IP — the check then
+     * failed with 403 and the app wrongly claimed "you're up to date".
+     * The web redirect endpoint is not subject to that API rate limit.
+     * Throws on network/HTTP failure so callers can tell "check failed"
+     * apart from "genuinely up to date".
+     */
+    private fun fetchLatestTag(): String {
+        val conn = openGet("$RELEASES_URL/latest", followRedirects = false)
         try {
-            if (conn.responseCode != 200) return@withContext null
-            val json = JSONObject(conn.inputStream.bufferedReader().readText())
-            val tag = json.optString("tag_name")
-            val version = tag.removePrefix("v")
-            if (!isNewerVersion(version, currentVersion)) return@withContext null
-            val assets = json.optJSONArray("assets") ?: return@withContext null
-            var apkUrl = ""
-            var apkSize = 0L
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                if (asset.optString("name").endsWith(".apk")) {
-                    apkUrl = asset.optString("browser_download_url")
-                    apkSize = asset.optLong("size")
-                    break
-                }
-            }
-            if (apkUrl.isBlank()) return@withContext null
-            UpdateInfo(version, tag, apkUrl, json.optString("body").take(1200), apkSize)
+            val location = conn.getHeaderField("Location")
+            latestTagFromLocation(location)?.let { return it }
+            throw java.io.IOException("Unexpected response ${conn.responseCode} from GitHub")
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Best-effort release details (notes + exact asset) from the REST API. */
+    private fun fetchReleaseJson(tag: String): JSONObject? = try {
+        val conn = openGet("$LATEST_URL".replace("/latest", "/tags/$tag"), followRedirects = true)
+        try {
+            if (conn.responseCode != 200) null
+            else JSONObject(conn.inputStream.bufferedReader().readText())
+        } finally {
+            conn.disconnect()
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * Latest release if it is newer than [currentVersion], else null.
+     * Throws when the check itself fails (offline, HTTP error) — a failed
+     * check must never be reported to the user as "up to date".
+     */
+    suspend fun fetchUpdate(currentVersion: String): UpdateInfo? = withContext(Dispatchers.IO) {
+        val tag = fetchLatestTag()
+        val version = tag.removePrefix("v")
+        if (!isNewerVersion(version, currentVersion)) return@withContext null
+
+        // Prefer the exact asset from the API; if the API is unavailable
+        // (e.g. rate-limited), fall back to the release asset URL pattern
+        // the release workflow publishes: MyMark-<tag>.apk.
+        var apkUrl = "$RELEASES_URL/download/$tag/MyMark-$tag.apk"
+        var apkSize = 0L
+        var notes = ""
+        fetchReleaseJson(tag)?.let { json ->
+            notes = json.optString("body").take(1200)
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(i)
+                    if (asset.optString("name").endsWith(".apk")) {
+                        apkUrl = asset.optString("browser_download_url").ifBlank { apkUrl }
+                        apkSize = asset.optLong("size")
+                        break
+                    }
+                }
+            }
+        }
+        UpdateInfo(version, tag, apkUrl, notes, apkSize)
     }
 
     /** Downloads the APK into the app cache, reporting 0..1 progress. */
